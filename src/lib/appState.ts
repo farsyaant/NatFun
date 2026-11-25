@@ -20,6 +20,7 @@ export interface AppState {
   storage: string | null;
   podPaths: ReturnType<typeof userPodPaths> | null;
   officialRoot: string | null;
+  parentWebId: string | null; 
   catalog: CatalogIndex;
   isNewPod: boolean;
 }
@@ -30,48 +31,65 @@ export async function locateOfficialPod(): Promise<string> {
   const storage = await findStorageOf(appConfig.adminWebId, adminProfile.storage);
   return natfunRoot(storage);
 }
+const base = (u: string) => u.split("#")[0];
 
-/** FR-ROLE-01: resolusi peran.
- *  Anak dianggap Child bila: link "accepted" di Official Pod, ATAU link masih
- *  "pending" tetapi acceptance sudah ada di Pod anak sendiri (anak berhak
- *  membaca file miliknya; ia TIDAK berhak menulis status di Official Pod). */
+type RoleDeps = {
+  listUrls: (container: string) => Promise<string[]>;
+  readDoc: (url: string) => Promise<Record<string, unknown> | null>;
+};
+const defaultDeps: RoleDeps = {
+  listUrls: listContainer,
+  readDoc: (u) => readJson<Record<string, unknown>>(u),
+};
+
+/** FR-ROLE-01: Admin (env) → Parent (dokumen "approved" di Official Pod) → Child.
+ *  Fail-closed: error apa pun berarti Child, bukan Parent. */
 export async function resolveRole(
   webId: string,
   officialRoot: string,
-  ownStorage: string,
-  deps: {
-    listUrls: (container: string) => Promise<string[]>;
-    readDoc: (url: string) => Promise<Record<string, unknown> | null>;
-  } = {
-    listUrls: listContainer,
-    readDoc: (u: string) => readJson<Record<string, unknown>>(u),
-  },
+  deps: RoleDeps = defaultDeps,
 ): Promise<Role> {
-  // Bandingkan WebID DASAR (tanpa fragment) untuk cek Admin: nilai env bisa
-  // terpotong pada '#' (dotenv menganggap '#' awal komentar), sementara WebID
-  // sesi selalu menyertakan fragment (mis. .../profile/card#me).
-  if (webId.split("#")[0] === appConfig.adminWebId.split("#")[0]) return "Admin";
+  if (base(webId) === base(appConfig.adminWebId)) return "Admin";
+  try {
+    const urls = await deps.listUrls(`${officialRoot}parents/`);
+    for (const url of urls) {
+      const doc = await deps.readDoc(url);
+      if (!doc) continue;
+      if (base(String(doc["natfun:parentWebId"] ?? "")) !== base(webId)) continue;
+      if (String(doc["natfun:status"] ?? "") === "approved") return "Parent";
+    }
+  } catch {
+    // container belum ada / tidak terjangkau → Child
+  }
+  return "Child";
+}
+
+export async function resolveParentOf(
+  webId: string,
+  officialRoot: string,
+  ownStorage: string,
+  deps: RoleDeps = defaultDeps,
+): Promise<string | null> {
   try {
     const links = await deps.listUrls(`${officialRoot}child-links/`);
     for (const linkUrl of links) {
       const link = await deps.readDoc(linkUrl);
       if (!link) continue;
-      if (String(link["natfun:childWebId"] ?? "").split("#")[0] !== webId.split("#")[0]) continue;
+      if (base(String(link["natfun:childWebId"] ?? "")) !== base(webId)) continue;
       const status = String(link["natfun:status"] ?? "pending");
-      if (status === "accepted") return "Child";
+      const parent = String(link["natfun:parentWebId"] ?? "") || null;
+      if (status === "accepted") return parent;
       if (status === "pending") {
         const linkId = String(
           link["natfun:linkId"] ?? linkUrl.split("/").pop()?.replace(".jsonld", "") ?? "",
-        );
+      );
         if (!linkId) continue;
         const acc = await deps.readDoc(`${natfunRoot(ownStorage)}family/acceptances/${linkId}.jsonld`);
-        if (acc && String(acc["natfun:linkId"] ?? "") === linkId) return "Child";
+        if (acc && String(acc["natfun:linkId"] ?? "") === linkId) return parent;
       }
     }
-  } catch {
-    // tanpa akses child-links → dianggap Parent
-  }
-  return "Parent";
+  } catch {}
+  return null;
 }
 
 export async function loadCatalog(officialRoot: string): Promise<CatalogIndex> {
@@ -101,7 +119,9 @@ export async function loadAppState(webId: string): Promise<AppState> {
     );
     return null;
   });
-  const role = officialRoot ? await resolveRole(webId, officialRoot, storage) : "Parent";
+  const role: Role = officialRoot ? await resolveRole(webId, officialRoot) : "Child";
+  const parentWebId =
+    role === "Child" && officialRoot ? await resolveParentOf(webId, officialRoot, storage) : null;
 
   // Diagnostik: user memiliki Pod yang sama dengan Official Pod tapi bukan Admin → .env salah/stale
   if (role !== "Admin" && officialRoot) {
@@ -131,6 +151,7 @@ export async function loadAppState(webId: string): Promise<AppState> {
     storage,
     podPaths: userPodPaths(storage),
     officialRoot,
+    parentWebId,
     catalog,
     isNewPod,
   };

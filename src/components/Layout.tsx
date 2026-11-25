@@ -1,24 +1,24 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { displayName } from "@/lib/profile";
+import { can, type Action } from "@/lib/permissions";
 
-const navItems = [
-  { to: "/browse", label: "Jelajahi", roles: ["Child", "Parent", "Admin"] },
-  { to: "/upload", label: "Unggah", roles: ["Parent", "Admin"] },
-  { to: "/submissions", label: "Kirimanku", roles: ["Parent", "Admin"] },
-  { to: "/following", label: "Mengikuti", roles: ["Parent"] },
-  { to: "/messages", label: "Pesan", roles: ["Parent"] },
-  { to: "/family", label: "Keluarga", roles: ["Parent", "Child"] },
-  { to: "/admin", label: "Moderasi", roles: ["Admin"] },
-  { to: "/profile", label: "Profil", roles: ["Parent"] },
+const navItems: { to: string; label: string; action: Action }[] = [
+  { to: "/browse", label: "Jelajahi", action: "view" },
+  { to: "/upload", label: "Unggah", action: "upload" },
+  { to: "/submissions", label: "Kirimanku", action: "upload" },
+  { to: "/following", label: "Mengikuti", action: "follow" },
+  { to: "/messages", label: "Pesan", action: "chat" },
+  { to: "/family", label: "Keluarga", action: "family" },
+  { to: "/admin", label: "Moderasi", action: "moderate" },
+  { to: "/profile", label: "Profil", action: "profile" },
 ];
 
 export default function Layout() {
   const { state, logout, session } = useAuth();
   const navigate = useNavigate();
-  const role = state?.role;
-
-  const items = navItems.filter((i) => !role || i.roles.includes(role));
+  const actor = state ? { role: state.role, parentWebId: state.parentWebId } : null;
+  const items = navItems.filter((i) => !actor || can(actor, i.action));
 
   return (
     <div className="flex h-full flex-col">

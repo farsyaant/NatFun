@@ -1,5 +1,5 @@
 import { readJson, putJson } from "@/lib/ldp";
-import { fetchProfileCached, storageRootOf } from "@/lib/profile";
+import { fetchProfileCached } from "@/lib/profile";
 import { resolveRole } from "@/lib/appState";
 import type { UserPodPaths } from "@/lib/podInit";
 
@@ -36,9 +36,7 @@ export async function followUser(
   targetWebId: string,
   officialRoot: string,
 ): Promise<void> {
-  const prof = await fetchProfileCached(targetWebId);
-  const targetStorage = storageRootOf(targetWebId, prof.storage);
-  const role = await resolveRole(targetWebId, officialRoot, targetStorage);
+  const role = await resolveRole(targetWebId, officialRoot);
   if (role !== "Parent") {
     throw new Error(
       `Tidak bisa mengikuti: pengguna ini berperan ${role}. Hanya Parent yang dapat diikuti (FR-SOC-04).`,

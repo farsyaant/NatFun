@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { can, type Action } from "@/lib/permissions";
 import Layout from "@/components/Layout";
 import Landing from "@/pages/Landing";
 import Browse from "@/pages/Browse";
@@ -12,11 +13,21 @@ import Family from "@/pages/Family";
 import AdminQueue from "@/pages/AdminQueue";
 import Profile from "@/pages/Profile";
 
-function Gate({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
+function Gate({
+  children,
+  action,
+}: {
+  children: React.ReactNode;
+  action?: Action | Action[];
+}) {
   const { ready, session, state } = useAuth();
   if (!ready) return <p className="p-8 text-center text-stone-400">Memuat sesi…</p>;
   if (!session.info.isLoggedIn || !state) return <Navigate to="/" replace />;
-  if (roles && !roles.includes(state.role)) return <Navigate to="/browse" replace />;
+  const actions = action === undefined ? [] : Array.isArray(action) ? action : [action];
+  const actor = { role: state.role, parentWebId: state.parentWebId };
+  if (actions.length > 0 && !actions.some((a) => can(actor, a))) {
+    return <Navigate to="/browse" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -29,13 +40,13 @@ export default function App() {
           <Route element={<Gate><Layout /></Gate>}>
             <Route path="/browse" element={<Browse />} />
             <Route path="/entry/:entryId" element={<EntryDetail />} />
-            <Route path="/upload" element={<Gate roles={["Parent", "Admin"]}><Upload /></Gate>} />
-            <Route path="/submissions" element={<Gate roles={["Parent", "Admin"]}><MySubmissions /></Gate>} />
-            <Route path="/following" element={<Gate roles={["Parent"]}><Following /></Gate>} />
-            <Route path="/messages" element={<Gate roles={["Parent"]}><Messages /></Gate>} />
-            <Route path="/family" element={<Gate roles={["Parent", "Child"]}><Family /></Gate>} />
-            <Route path="/admin" element={<Gate roles={["Admin"]}><AdminQueue /></Gate>} />
-            <Route path="/profile" element={<Gate roles={["Parent"]}><Profile /></Gate>} />
+            <Route path="/upload" element={<Gate action="upload"><Upload /></Gate>} />
+            <Route path="/submissions" element={<Gate action="upload"><MySubmissions /></Gate>} />
+            <Route path="/following" element={<Gate action="follow"><Following /></Gate>} />
+            <Route path="/messages" element={<Gate action="chat"><Messages /></Gate>} />
+            <Route path="/family" element={<Gate action="family"><Family /></Gate>} />
+            <Route path="/admin" element={<Gate action="moderate"><AdminQueue /></Gate>} />
+            <Route path="/profile" element={<Gate action="profile"><Profile /></Gate>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -29,6 +29,7 @@ function fakeAppState(overrides: Partial<AppState> = {}): AppState {
     storage: "https://parent-a.example/",
     podPaths: null as unknown as AppState["podPaths"],
     officialRoot: "https://official.example/natfun/",
+    parentWebId: null,
     catalog: { "@context": {}, "@type": "Collection", items: [] },
     isNewPod: false,
     ...overrides,

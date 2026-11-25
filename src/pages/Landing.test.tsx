@@ -17,6 +17,7 @@ function fakeAppState(overrides: Partial<AppState> = {}): AppState {
     profile: { webId: "https://alice.example/profile/card#me", name: "Alice", storage: null },
     role: "Parent",
     storage: "https://alice.example/",
+    parentWebId: null,
     podPaths: null as unknown as AppState["podPaths"],
     officialRoot: "https://official.example/natfun/",
     catalog: { "@context": {}, "@type": "Collection", items: [] },

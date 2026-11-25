@@ -19,7 +19,7 @@ import { natfunRoot } from "@/lib/podInit";
 import { appConfig, licenses } from "@/config/appConfig";
 import StatusBadge from "@/components/StatusBadge";
 import type { UserPodPaths } from "@/lib/podInit";
-
+import { can, assertCan } from "@/lib/permissions";
 
 interface OwnerCtx {
   profile: { webId: string; name: string | null };
@@ -40,7 +40,10 @@ export default function EntryDetail() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const role = state?.role;
+  const actor = state ? { role: state.role, parentWebId: state.parentWebId } : null;
+  const canLike = can(actor, "like");
+  const canComment = can(actor, "comment");
+  const canFollow = can(actor, "follow");
 
   const load = useCallback(async () => {
     if (!state || !entryId) return;
@@ -84,14 +87,14 @@ export default function EntryDetail() {
         void deleteStaleRefs(vi.staleRefs);
       }
 
-      if (role === "Parent" && state.podPaths) {
+      if (canLike && state.podPaths) {
         const mine = await findMyLike(state.profile.webId, state.podPaths, url);
         setMyLikeUrl(mine);
         // SOC-01: status follow pemilik (hanya bila pemilik bukan diri sendiri
         // dan bukan Admin — SOC-04: hanya Parent yang bisa diikuti)
         const ownerBase = entry.ownerWebId.split("#")[0];
         const adminBase = appConfig.adminWebId.split("#")[0];
-        if (ownerBase !== state.profile.webId.split("#")[0] && ownerBase !== adminBase) {
+        if (canFollow && ownerBase !== state.profile.webId.split("#")[0] && ownerBase !== adminBase) {
           setFollowingOwner(await isFollowing(state.podPaths, entry.ownerWebId));
         } else {
           setFollowingOwner(null);
@@ -100,7 +103,7 @@ export default function EntryDetail() {
     } catch {
       setError("Gagal memuat interaksi.");
     }
-  }, [state, entryId, role]);
+  }, [state, entryId, canLike, canFollow]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- fetch data eksternal di mount
@@ -111,6 +114,7 @@ export default function EntryDetail() {
     if (!state?.podPaths || !obsUrl || !owner) return;
     setBusy(true);
     try {
+      assertCan(actor, "like");
       await likeEntry(state.profile.webId, state.podPaths, obsUrl, owner.paths);
       await load();
     } catch (e) {
@@ -136,6 +140,7 @@ export default function EntryDetail() {
     if (!state?.podPaths || !obsUrl || !owner || !commentText.trim()) return;
     setBusy(true);
     try {
+      assertCan(actor, "comment");
       await commentEntry(state.profile.webId, state.podPaths, obsUrl, owner.paths, commentText.trim());
       setCommentText("");
       await load();
@@ -150,6 +155,7 @@ export default function EntryDetail() {
     if (!state?.podPaths || !state.officialRoot || !owner || busy) return;
     setBusy(true);
     try {
+      assertCan(actor, "follow");
       await followUser(state.podPaths, state.profile.webId, owner.profile.webId, state.officialRoot);
       setFollowingOwner(true);
       setError(null);
@@ -248,7 +254,7 @@ export default function EntryDetail() {
             />
           </dl>
 
-          {role === "Parent" && (
+          {canLike && (
             <div className="mt-5 flex flex-wrap items-center gap-3">
               {myLikeUrl ? (
                 <button
@@ -291,9 +297,13 @@ export default function EntryDetail() {
               )}
             </div>
           )}
-          {role !== "Parent" && (
-            <p className="mt-4 text-sm text-stone-500">❤️ {likes.length} suka</p>
-          )}
+      {!canLike && (
+        <p className="mt-4 text-sm text-stone-500">
+          ❤️ {likes.length} suka
+        {state?.role === "Child" &&
+          " · Tautkan akunmu ke orang tua di menu Keluarga untuk menyukai dan berkomentar."}
+        </p>
+      )}
         </div>
       </div>
 
@@ -304,7 +314,7 @@ export default function EntryDetail() {
             {error}
           </p>
         )}
-        {role === "Parent" && (
+        {canComment && (
           <div className="mt-3 flex gap-2">
             <input
               value={commentText}
