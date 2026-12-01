@@ -1,7 +1,11 @@
 # Community Solid Server untuk development & demo (provider kedua, WAC default)
-# Jalankan: docker build -f Dockerfile.css -t natfun-css . && docker run -p 3000:3000 -v ./css-data:/data natfun-css
-FROM solidproject/community-server:latest
+# Jalankan lewat: docker compose up css
+FROM solidproject/community-server:7
 
 EXPOSE 3000
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=6 \
+    CMD node -e "fetch('http://localhost:3000/.account/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
 # Konfigurasi bawaan berbasis file, WAC, dan registrasi akun terbuka.
-CMD ["node", "bin/server.js", "-c", "config/config-file.json", "-f", "/data", "-p", "3000", "--baseUrl", "http://localhost:3000/"]
+# Upstream image sudah memakai ENTRYPOINT ["node", "bin/server.js"].
+CMD ["-c", "config/file.json", "-f", "/data", "-p", "3000", "--baseUrl", "http://localhost:3000/"]

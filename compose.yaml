@@ -1,0 +1,27 @@
+services:
+  css:
+    build:
+      context: .
+      dockerfile: Dockerfile.css
+    ports:
+      - "3000:3000"
+    volumes:
+      - css_data:/data
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - path: .env.local
+        required: false
+    ports:
+      - "5173:5173"
+    depends_on:
+      - css
+    restart: unless-stopped
+
+volumes:
+  css_data:

@@ -7,7 +7,8 @@ export const appConfig = {
 
   // A-04: WebID Admin = pemilik Official Pod. DIGANTI dengan WebID admin yang dibuat.
   adminWebId:
-    import.meta.env.VITE_NATFUN_ADMIN_WEBID ?? "https://admin.natfun.example/profile/card#me",
+    import.meta.env.VITE_NATFUN_ADMIN_WEBID?.trim() ||
+    "https://admin.natfun.example/profile/card#me",
 
   // IdP preset + custom (FR-AUTH-02)
   idpPresets: [

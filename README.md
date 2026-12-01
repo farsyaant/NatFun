@@ -44,6 +44,18 @@ scripts/
 
 ## Menjalankan di lokal
 
+**Dengan Docker (otomatis menyalakan NatFun + CSS lokal sekaligus):**
+
+```bash
+docker compose up -d --build
+# Login NatFun : http://localhost:5173
+# CSS Lokal    : http://localhost:3000/.account/
+```
+
+`compose.yaml` membaca `VITE_NATFUN_ADMIN_WEBID` langsung dari `.env.local`.
+
+**Tanpa Docker untuk frontend:**
+
 ```bash
 npm install
 npm run dev          # http://localhost:5173
@@ -67,11 +79,10 @@ Konvensi: bug lapangan didahului test regresi yang gagal (RED) sebelum diperbaik
 ### 1. Provider Solid (butuh ≥2, FR-DEC-02)
 
 - **solidcommunity.net** — daftar: Parent A, Parent B, dan **Admin** (Official Pod).
-- **CSS lokal** (untuk Child + fallback):
+- **CSS lokal** (untuk Child + fallback, sudah ikut menyala saat `docker compose up`):
 
   ```bash
-  docker build -f Dockerfile.css -t natfun-css .
-  mkdir -p css-data && docker run -p 3000:3000 -v ./css-data:/data natfun-css
+  docker compose up -d css
   # daftar akun di http://localhost:3000/.account/ (WebID: http://localhost:3000/<nama>/profile/card#me)
   ```
 
@@ -108,8 +119,9 @@ npm run seed:pod               # tulis foto+observasi+index ke Official Pod
 
 ## Deploy
 
-- **Docker**: `docker build -t natfun . && docker run -p 8080:80 natfun`
-- **Vercel**: import repo (konfigurasi di `vercel.json`, SPA fallback sudah diatur).
+- **Vercel (produksi)**: import repo (konfigurasi di `vercel.json`, SPA fallback sudah diatur).
+- **Docker (dev lokal)**: `docker compose up -d --build` (NatFun di `http://localhost:5173`, CSS di `http://localhost:3000`).
+- **Docker (preview Nginx statis)**: `docker build --build-arg VITE_NATFUN_ADMIN_WEBID=... -t natfun . && docker run -p 8080:8080 natfun`.
 - Ganti `natfunNs` di `src/config/appConfig.ts` ke namespace final saat deploy (O-01).
 
 ## Keterbatasan prototipe

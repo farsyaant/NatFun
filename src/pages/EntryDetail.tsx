@@ -1,6 +1,6 @@
 import AuthImage from "@/components/AuthImage";
 import { useCallback, useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { fetchObservationDocument } from "@/lib/catalog";
 import {
@@ -28,6 +28,7 @@ interface OwnerCtx {
 
 export default function EntryDetail() {
   const { entryId } = useParams();
+  const navigate = useNavigate();
   const { state } = useAuth();
   const [obs, setObs] = useState<Record<string, unknown> | null>(null);
   const [obsUrl, setObsUrl] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export default function EntryDetail() {
   const canLike = can(actor, "like");
   const canComment = can(actor, "comment");
   const canFollow = can(actor, "follow");
+  const canChat = can(actor, "chat");
 
   const load = useCallback(async () => {
     if (!state || !entryId) return;
@@ -130,7 +132,10 @@ export default function EntryDetail() {
     try {
       await removeLike(myLikeUrl, "", false);
       setMyLikeUrl(null);
+      setError(null);
       await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal membatalkan suka.");
     } finally {
       setBusy(false);
     }
@@ -156,7 +161,9 @@ export default function EntryDetail() {
     setBusy(true);
     try {
       assertCan(actor, "follow");
-      await followUser(state.podPaths, state.profile.webId, owner.profile.webId, state.officialRoot);
+      await followUser(state.podPaths, state.profile.webId, owner.profile.webId, state.officialRoot, {
+        actor: actor!,
+      });
       setFollowingOwner(true);
       setError(null);
     } catch (e) {
@@ -294,6 +301,19 @@ export default function EntryDetail() {
                     👤 Ikuti pemilik
                   </button>
                 )
+              )}
+              {canChat && obsUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate("/messages", {
+                      state: { shareUrl: obsUrl, shareLabel: val("dwc:vernacularName") },
+                    })
+                  }
+                  className="rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  💬 Bagikan ke mutual
+                </button>
               )}
             </div>
           )}

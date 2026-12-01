@@ -65,6 +65,7 @@ function renderDetail(entryId = "xyz") {
     <MemoryRouter initialEntries={[`/entry/${entryId}`]}>
       <Routes>
         <Route path="/entry/:entryId" element={<EntryDetail />} />
+        <Route path="/messages" element={<p>MESSAGES_PAGE</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -275,6 +276,7 @@ describe("SOC-01 — ikuti pemilik entri dari halaman entri", () => {
         "https://alice.example/profile/card#me",
         OWNER_BOB,
         "https://official.example/natfun/",
+        { actor: { role: "Parent", parentWebId: null } },
       ),
     );
     await waitFor(() => expect(screen.getByText(/Mengikuti pemilik/)).toBeInTheDocument());
@@ -319,5 +321,54 @@ describe("SOC-01 — ikuti pemilik entri dari halaman entri", () => {
     renderDetail();
     await userEvent.click(await screen.findByRole("button", { name: /Ikuti pemilik/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+  });
+});
+
+describe("FR-DM-03 — bagikan entri ke mutual dari halaman detail", () => {
+  it("Parent dan linkedChild melihat tombol 'Bagikan ke mutual' dan navigasi ke /messages", async () => {
+    const { fetchObservationDocument } = await import("@/lib/catalog");
+    (fetchObservationDocument as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(OBS_DOC);
+    renderDetail();
+    const shareBtn = await screen.findByRole("button", { name: /Bagikan ke mutual/i });
+    await userEvent.click(shareBtn);
+    expect(await screen.findByText("MESSAGES_PAGE")).toBeInTheDocument();
+  });
+
+  it("unlinkedChild dan Admin TIDAK melihat tombol 'Bagikan ke mutual'", async () => {
+    const { fetchObservationDocument } = await import("@/lib/catalog");
+    (fetchObservationDocument as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(OBS_DOC);
+
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        role: "Child",
+        parentWebId: null,
+        officialRoot: "https://admin.example/natfun/",
+        catalog: {
+          "@context": {},
+          "@type": "Collection",
+          items: [
+            {
+              id: "xyz",
+              source: "official",
+              observationUrl: "https://admin.example/obs/xyz.jsonld",
+              ownerWebId: "https://admin.example/profile/card#me",
+              localName: "Komodo",
+              scientificName: "Varanus komodoensis",
+              kingdom: "Animalia",
+              taxonClass: "Reptilia",
+              family: "Varanidae",
+              province: "Nusa Tenggara Timur",
+              habitat: "Sabana",
+              conservationStatus: "EN",
+              thumbnailUrl: "",
+              approvedAt: "",
+            },
+          ],
+        },
+      }),
+    });
+    renderDetail();
+    await waitFor(() => expect(screen.getByText("Komodo")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Bagikan ke mutual/i })).not.toBeInTheDocument();
   });
 });

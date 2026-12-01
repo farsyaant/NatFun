@@ -1,4 +1,4 @@
-import { getSolidDataset, getThingAll, getUrl } from "@inrupt/solid-client";
+import { getSolidDataset, getThingAll, getUrlAll } from "@inrupt/solid-client";
 import { fetch } from "@/lib/auth";
 import { fetchWithRetry } from "@/lib/fetchRetry";
 import { ns } from "@/lib/vocab";
@@ -8,12 +8,13 @@ export async function listContainer(containerUrl: string): Promise<string[]> {
   const cUrl = containerUrl.endsWith("/") ? containerUrl : `${containerUrl}/`;
   const dataset = await getSolidDataset(cUrl, { fetch });
   const things = getThingAll(dataset);
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const t of things) {
-    const contains = getUrl(t, `${ns.ldp}contains`);
-    if (contains) out.push(contains);
+    for (const contains of getUrlAll(t, `${ns.ldp}contains`)) {
+      out.add(contains);
+    }
   }
-  return out;
+  return [...out];
 }
 
 /** Baca satu dokumen JSON-LD dari Pod.

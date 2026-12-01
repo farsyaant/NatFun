@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 vi.mock("@/lib/auth", () => ({ fetch: vi.fn() }));
 
 import { fetch } from "@/lib/auth";
-import { readJson } from "@/lib/ldp";
+import { listContainer, readJson } from "@/lib/ldp";
 
 const fetchMock = fetch as unknown as Mock;
 
@@ -50,5 +50,19 @@ describe("readJson — retry kegagalan sementara (bug katalog #1)", () => {
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     const out = await readJson("https://pod.example/x.jsonld");
     expect(out).toBeNull();
+  });
+});
+
+describe("listContainer", () => {
+  it("mengembalikan SEMUA resource dalam ldp:contains pada satu subject container", async () => {
+    const cUrl = "https://pod.example/natfun/inbox/";
+    const a = `${cUrl}a.jsonld`;
+    const b = `${cUrl}b.jsonld`;
+    const turtle = `@prefix ldp: <http://www.w3.org/ns/ldp#>. <> ldp:contains <${a}>, <${b}>.`;
+    fetchMock.mockResolvedValueOnce(
+      new Response(turtle, { status: 200, headers: { "Content-Type": "text/turtle" } }),
+    );
+    const out = await listContainer(cUrl);
+    expect(out).toEqual([a, b]);
   });
 });

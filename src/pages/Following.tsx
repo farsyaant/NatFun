@@ -47,7 +47,8 @@ export default function Following() {
     e.preventDefault();
     if (!state?.podPaths || !state.officialRoot || !followInput.trim()) return;
     try {
-      await followUser(state.podPaths, state.profile.webId, followInput.trim(), state.officialRoot);
+      const actor = { role: state.role, parentWebId: state.parentWebId };
+      await followUser(state.podPaths, state.profile.webId, followInput.trim(), state.officialRoot, { actor });
       setFollowInput("");
       setError(null);
       await load();
@@ -78,7 +79,7 @@ export default function Following() {
         <input
           value={followInput}
           onChange={(e) => setFollowInput(e.target.value)}
-          placeholder="WebID Parent yang mau diikuti…"
+          placeholder="WebID Parent atau Child tertaut yang mau diikuti…"
           className="flex-1 rounded-md border border-stone-300 px-3 py-2 text-sm"
         />
         <button className="rounded-md bg-leaf-600 px-4 py-2 text-sm font-semibold text-white hover:bg-leaf-700">
