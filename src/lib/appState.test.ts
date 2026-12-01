@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolveRole, resolveParentOf } from "@/lib/appState";
 
-function deps(links: Record<string, unknown | null>) {
+function deps(links: Record<string, unknown | null>, storages: Record<string, string> = {}) {
   return {
     listUrls: async (c: string) => Object.keys(links).filter((u) => u.startsWith(c)),
     readDoc: async (u: string): Promise<Record<string, unknown> | null> =>
       u in links ? (links[u] as Record<string, unknown>) : null,
+    findStorage: async (webId: string): Promise<string | null> =>
+      storages[webId] ?? `${new URL(webId.split("#")[0]).origin}/`,
   };
 }
 const officialRoot = "https://official.example/natfun/";
@@ -59,51 +61,136 @@ describe("resolveRole (FR-ROLE-01)", () => {
   });
 });
 
-describe("resolveParentOf", () => {
+describe("resolveParentOf (LANGKAH 5 — verifikasi dua sisi otoritatif)", () => {
   const child = "https://charlie.example/profile/card#me";
   const parent = "https://parent.example/profile/card#me";
   const childStorage = "https://charlie.example/";
 
-  it("link accepted di Official Pod → WebID parent", async () => {
+  const requestDoc = (linkId: string, parentWebId: string, created: string) => ({
+    "natfun:linkId": linkId,
+    "natfun:childWebId": child,
+    "natfun:parentWebId": parentWebId,
+    "dcterms:created": created,
+  });
+  const decisionDoc = (
+    linkId: string,
+    status: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    "natfun:linkId": linkId,
+    "natfun:childWebId": child,
+    "natfun:parentWebId": parent,
+    "natfun:status": status,
+    ...overrides,
+  });
+  const approvedParentDoc = (who = parent) => ({
+    "natfun:parentWebId": who,
+    "natfun:status": "approved",
+  });
+
+  it("1) keputusan accepted di pod parent + parent masih berperan Parent → WebID parent", async () => {
     const d = deps({
-      "https://official.example/natfun/child-links/l1.jsonld": {
-        "natfun:childWebId": child,
-        "natfun:parentWebId": parent,
-        "natfun:status": "accepted",
-        "natfun:linkId": "l1",
-      },
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
     });
     expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBe(parent);
   });
 
-  it("link pending TAPI acceptance ada di Pod anak sendiri → WebID parent (fix D1)", async () => {
+  it("2) keputusan declined → null", async () => {
     const d = deps({
-      "https://official.example/natfun/child-links/l1.jsonld": {
-        "natfun:childWebId": child,
-        "natfun:parentWebId": parent,
-        "natfun:status": "pending",
-        "natfun:linkId": "l1",
-      },
-      "https://charlie.example/natfun/family/acceptances/l1.jsonld": {
-        "natfun:linkId": "l1",
-      },
-    });
-    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBe(parent);
-  });
-
-  it("link pending tanpa acceptance → null", async () => {
-    const d = deps({
-      "https://official.example/natfun/child-links/l1.jsonld": {
-        "natfun:childWebId": child,
-        "natfun:parentWebId": parent,
-        "natfun:status": "pending",
-        "natfun:linkId": "l1",
-      },
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "declined"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
     });
     expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
   });
 
-  it("tanpa link sama sekali → null", async () => {
+  it("3) belum ada dokumen keputusan di pod parent → null", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("4) accepted TAPI parent tidak lagi berperan Parent (dokumen parents/ hilang/revoked) → null", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted"),
+      // tidak ada dokumen parents/ approved untuk `parent` (mis. sudah revoked/dihapus admin)
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("5) childWebId pada keputusan TIDAK cocok (mis. keputusan untuk anak lain) → null", async () => {
+    const other = "https://other-child.example/profile/card#me";
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted", {
+        "natfun:childWebId": other,
+      }),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("5b) parentWebId pada keputusan TIDAK cocok dengan permintaan → null", async () => {
+    const impostor = "https://impostor.example/profile/card#me";
+    const d = deps(
+      {
+        "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+        // keputusan ADA di storage parent asli, tapi menyebut parentWebId berbeda
+        "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted", {
+          "natfun:parentWebId": impostor,
+        }),
+        "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
+      },
+    );
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("5c) linkId pada keputusan TIDAK cocok → null", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l-lain", "accepted"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("6) dua permintaan lolos → pilih yang dcterms:created tertua", async () => {
+    const parent2 = "https://parent2.example/profile/card#me";
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-02-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(parent),
+
+      "https://charlie.example/natfun/family/requests/l2.jsonld": requestDoc("l2", parent2, "2026-01-01T00:00:00.000Z"),
+      "https://parent2.example/natfun/family/acceptances/l2.jsonld": {
+        "natfun:linkId": "l2",
+        "natfun:childWebId": child,
+        "natfun:parentWebId": parent2,
+        "natfun:status": "accepted",
+      },
+      "https://official.example/natfun/parents/p2.jsonld": approvedParentDoc(parent2),
+    });
+    // l2 (parent2) dibuat 2026-01-01, lebih tua dari l1 (parent) 2026-02-01
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBe(parent2);
+  });
+
+  it("7) error jaringan (listUrls melempar) → null (fail-closed)", async () => {
+    const d = {
+      listUrls: async (): Promise<string[]> => {
+        throw new Error("jaringan putus");
+      },
+      readDoc: async (): Promise<Record<string, unknown> | null> => null,
+      findStorage: async (): Promise<string | null> => null,
+    };
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("tanpa permintaan sama sekali → null", async () => {
     expect(await resolveParentOf(child, officialRoot, childStorage, deps({}))).toBeNull();
   });
 });

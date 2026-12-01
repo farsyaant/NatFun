@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { requestChildLink, pendingLinksFor, acceptChildLink, listMyChildLinks, type ChildLink } from "@/lib/family";
+import {
+  getMyLinkState,
+  requestParentLink,
+  cancelMyPendingRequest,
+  listIncomingRequests,
+  decideLink,
+  listMyChildren,
+  type LinkState,
+  type IncomingRequest,
+  type MyChild,
+} from "@/lib/family";
 import { fetchProfile, displayName } from "@/lib/profile";
 
 export default function Family() {
@@ -8,25 +18,38 @@ export default function Family() {
   const [webId, setWebId] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<ChildLink[]>([]);
-  const [myLinks, setMyLinks] = useState<ChildLink[]>([]);
-  const [parentNames, setParentNames] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  const [linkState, setLinkState] = useState<LinkState | null>(null);
+  const [parentName, setParentName] = useState<string | null>(null);
+
+  const [incoming, setIncoming] = useState<IncomingRequest[]>([]);
+  const [children, setChildren] = useState<MyChild[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const role = state?.role;
 
   const load = useCallback(async () => {
-    if (!state?.officialRoot) return;
+    if (!state?.podPaths || !state.officialRoot) return;
     try {
       if (role === "Child") {
-        const reqs = await pendingLinksFor(state.officialRoot, state.profile.webId);
-        setPending(reqs);
-        const names: Record<string, string> = {};
-        for (const r of reqs) {
-          names[r.parentWebId] = displayName(await fetchProfile(r.parentWebId));
-        }
-        setParentNames(names);
+        const ls = await getMyLinkState(state.profile.webId, state.podPaths, state.officialRoot);
+        setLinkState(ls);
+        const target = state.parentWebId ?? ls.link?.parentWebId;
+        if (target) setParentName(displayName(await fetchProfile(target)));
       } else if (role === "Parent") {
-        setMyLinks(await listMyChildLinks(state.officialRoot, state.profile.webId));
+        const [reqs, kids] = await Promise.all([
+          listIncomingRequests(state.profile.webId, state.podPaths, state.officialRoot),
+          listMyChildren(state.profile.webId, state.podPaths),
+        ]);
+        setIncoming(reqs);
+        setChildren(kids);
+        const ids = Array.from(new Set([...reqs.map((r) => r.childWebId), ...kids.map((k) => k.childWebId)]));
+        const nm: Record<string, string> = {};
+        for (const id of ids) {
+          nm[id] = displayName(await fetchProfile(id));
+        }
+        setNames(nm);
       }
     } catch {
       setError("Gagal memuat data keluarga.");
@@ -42,93 +65,188 @@ export default function Family() {
     e.preventDefault();
     setError(null);
     setMsg(null);
+    if (!state?.podPaths || !state.officialRoot) return;
+    setBusy(true);
     try {
-      if (!state?.officialRoot) return;
-      await requestChildLink(state.officialRoot, state.profile.webId, webId);
-      setMsg("Permintaan link dikirim ke Official Pod. Anak akan melihatnya saat login.");
+      await requestParentLink(state.profile.webId, state.podPaths, state.officialRoot, webId);
+      setMsg("Permintaan dikirim. Menunggu persetujuan parent.");
       setWebId("");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengirim permintaan.");
+    } finally {
+      setBusy(false);
     }
   };
 
-  const accept = async (link: ChildLink) => {
-    if (!state?.podPaths || !state.officialRoot) return;
+  const cancel = async () => {
+    if (!state?.podPaths || !linkState?.link) return;
+    setBusy(true);
     setError(null);
-    setMsg(null);
     try {
-      await acceptChildLink(link, state.podPaths, state.officialRoot);
-      setMsg("Diterima. Peran Child aktif pada login berikutnya.");
+      await cancelMyPendingRequest(state.podPaths, linkState.link.linkId);
+      setMsg("Permintaan dibatalkan.");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menerima link keluarga.");
+      setError(err instanceof Error ? err.message : "Gagal membatalkan permintaan.");
+    } finally {
+      setBusy(false);
     }
   };
 
-  if (role === "Child") {
+  const decide = async (request: IncomingRequest, decision: "accepted" | "declined") => {
+    if (!state?.podPaths) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await decideLink(state.profile.webId, state.podPaths, request, decision);
+      setMsg(decision === "accepted" ? "Permintaan diterima." : "Permintaan ditolak.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memutuskan permintaan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (role === "Parent") {
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-4">
+      <div className="mx-auto max-w-xl space-y-6 p-4">
         <h1 className="text-xl font-bold">Keluarga</h1>
-        {pending.map((p) => (
-          <div key={p.linkId} className="rounded-xl bg-white p-4 shadow-sm">
-            <p className="text-sm">
-              <strong>{parentNames[p.parentWebId] ?? p.parentWebId}</strong> mengundang Anda menjadi
-              anak terhubung.
-            </p>
-            <p className="mt-1 text-xs text-stone-400">Dari: {p.parentWebId}</p>
-            <div className="mt-3 flex gap-2">
-              <button
-                onClick={() => accept(p)}
-                className="rounded-md bg-leaf-600 px-4 py-1.5 text-sm font-semibold text-white"
-              >
-                Terima
-              </button>
-              <button
-                onClick={() => setMsg("Permintaan diabaikan. Anda tetap masuk sebagai Parent.")}
-                className="rounded-md border border-stone-300 px-4 py-1.5 text-sm"
-              >
-                Tolak
-              </button>
+
+        <section className="space-y-3">
+          <h2 className="font-semibold">Permintaan masuk ({incoming.length})</h2>
+          {incoming.map((r) => (
+            <div key={r.linkId} className="rounded-xl bg-white p-4 shadow-sm">
+              <p className="text-sm">
+                <strong>{names[r.childWebId] ?? r.childWebId}</strong> meminta ditautkan sebagai anak
+                Anda.
+              </p>
+              <p className="mt-1 break-all text-xs text-stone-400">{r.childWebId}</p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  disabled={busy}
+                  onClick={() => decide(r, "accepted")}
+                  className="rounded-md bg-leaf-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Terima
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => decide(r, "declined")}
+                  className="rounded-md border border-stone-300 px-4 py-1.5 text-sm disabled:opacity-50"
+                >
+                  Tolak
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
-        {pending.length === 0 && (
-          <p className="rounded-lg bg-stone-100 p-4 text-stone-500">
-            Tidak ada permintaan link. Anda dapat menjelajah katalog dengan mode baca-saja.
-          </p>
-        )}
+          ))}
+          {incoming.length === 0 && (
+            <p className="rounded-lg bg-stone-100 p-4 text-stone-500">Tidak ada permintaan masuk.</p>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="font-semibold">Anak terhubung ({children.length})</h2>
+          <ul className="space-y-2">
+            {children.map((c) => (
+              <li
+                key={c.linkId}
+                className="flex items-center justify-between rounded-xl bg-white p-3 text-sm shadow-sm"
+              >
+                <div>
+                  <p className="font-semibold">{names[c.childWebId] ?? c.childWebId}</p>
+                  <p className="break-all text-xs text-stone-400">{c.childWebId}</p>
+                </div>
+              </li>
+            ))}
+            {children.length === 0 && (
+              <li className="rounded-lg bg-stone-100 p-4 text-stone-500">Belum ada anak terhubung.</li>
+            )}
+          </ul>
+        </section>
+
         {error && (
           <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
             {error}
           </p>
         )}
-        {msg && <p className="rounded-lg bg-leaf-50 p-3 text-sm text-leaf-700">{msg}</p>}
+        {msg && <p className="rounded bg-leaf-50 p-3 text-sm text-leaf-700">{msg}</p>}
       </div>
     );
   }
+
+  // role === "Child"
+  if (state?.parentWebId) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 p-4">
+        <h1 className="text-xl font-bold">Keluarga</h1>
+        <p className="rounded-lg bg-leaf-50 p-4 text-sm text-leaf-700">
+          Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
+        </p>
+        <p className="text-sm text-stone-500">Hanya parent yang dapat memutus tautan ini.</p>
+      </div>
+    );
+  }
+
+  const status = linkState?.status ?? "none";
 
   return (
     <div className="mx-auto max-w-xl space-y-4 p-4">
       <h1 className="text-xl font-bold">Keluarga</h1>
       <p className="text-sm text-stone-500">
-        Tautkan WebID anak Anda. Anak hanya dapat <strong>membaca</strong> katalog — tidak bisa
-        mengunggah, menyukai, berkomentar, mengikuti, atau berkirim pesan.
+        Tautkan diri Anda ke WebID Parent. Sebelum tertaut, Anda hanya dapat{" "}
+        <strong>membaca</strong> katalog — tidak bisa mengunggah, menyukai, berkomentar, mengikuti,
+        atau berkirim pesan.
       </p>
-      <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-        <label className="block text-sm font-semibold">
-          WebID anak
-          <input
-            value={webId}
-            onChange={(e) => setWebId(e.target.value)}
-            placeholder="https://anak.solidcommunity.net/profile/card#me"
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm font-normal"
-          />
-        </label>
-        <button className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-semibold text-white hover:bg-leaf-700">
-          Ajukan tautan
-        </button>
-      </form>
+
+      {status === "pending" && (
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-sm">
+            Menunggu persetujuan <strong>{parentName ?? linkState?.link?.parentWebId}</strong>.
+          </p>
+          <button
+            disabled={busy}
+            onClick={cancel}
+            className="mt-3 rounded-md border border-stone-300 px-4 py-1.5 text-sm disabled:opacity-50"
+          >
+            Batalkan
+          </button>
+        </div>
+      )}
+
+      {status === "accepted" && (
+        <p className="rounded-lg bg-leaf-50 p-4 text-sm text-leaf-700">
+          Disetujui — keluar lalu masuk lagi agar tautan aktif.
+        </p>
+      )}
+
+      {(status === "none" || status === "declined") && (
+        <>
+          {status === "declined" && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Permintaan sebelumnya ditolak. Anda dapat mengajukan lagi.
+            </p>
+          )}
+          <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
+            <label className="block text-sm font-semibold">
+              WebID Parent
+              <input
+                value={webId}
+                onChange={(e) => setWebId(e.target.value)}
+                placeholder="https://parent.solidcommunity.net/profile/card#me"
+                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <button
+              disabled={busy}
+              className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-semibold text-white hover:bg-leaf-700 disabled:opacity-50"
+            >
+              Kirim permintaan
+            </button>
+          </form>
+        </>
+      )}
 
       {error && (
         <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
@@ -136,17 +254,6 @@ export default function Family() {
         </p>
       )}
       {msg && <p className="rounded bg-leaf-50 p-3 text-sm text-leaf-700">{msg}</p>}
-
-      <ul className="space-y-2">
-        {myLinks.map((l) => (
-          <li key={l.linkId} className="flex items-center justify-between rounded-xl bg-white p-3 text-sm shadow-sm">
-            <div>
-              <p className="break-all">{l.childWebId}</p>
-              <p className="text-xs text-stone-400">{l.status === "accepted" ? "Diterima" : "Menunggu"}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -91,7 +91,10 @@ const dirs = [
   "child-links/",
 ];
 for (const d of dirs) await ensureContainer(`${root}${d}`);
-for (const d of ["catalog/", "official/observations/", "official/photos/", "decisions/", "child-links/"]) {
+// child-links/ TIDAK di-applyAcl di sini: ACL-nya (read+append auth) dimiliki
+// aplikasi lewat initOfficialPod — seed menimpanya jadi read-only (tanpa
+// append) akan mematahkan alur permintaan link child→parent (LANGKAH 5).
+for (const d of ["catalog/", "official/observations/", "official/photos/", "decisions/"]) {
   await applyAcl(`${root}${d}`, owner, true);
 }
 

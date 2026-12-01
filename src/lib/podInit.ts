@@ -24,6 +24,7 @@ export interface UserPodPaths {
   inbox: string;
   sent: string;
   familyAcceptances: string;
+  familyRequests: string;
   ktp: string;
 }
 
@@ -41,6 +42,7 @@ export function userPodPaths(storage: string): UserPodPaths {
     inbox: `${r}inbox/`,
     sent: `${r}messages/sent/`,
     familyAcceptances: `${r}family/acceptances/`,
+    familyRequests: `${r}family/requests/`,
     ktp: `${r}ktp/`,
   };
 }
@@ -80,6 +82,7 @@ export async function initUserPod(
     p.inbox,
     p.sent,
     p.familyAcceptances,
+    p.familyRequests,
     p.ktp,
   ]) {
     await ensureContainer(c).catch((e) => {
@@ -121,6 +124,10 @@ export async function initUserPod(
     ],
     // family acceptances: authenticated read, owner full
     [p.familyAcceptances, { read: "auth", writeOwner: true, defaultForNew: true }],
+    // family requests (LANGKAH 5): permintaan link child→parent, hanya
+    // ditulis child sendiri; authenticated read agar parent (dan verifikasi
+    // listIncomingRequests/listMyChildren) bisa membacanya balik.
+    [p.familyRequests, { read: "auth", writeOwner: true, defaultForNew: true }],
     // ktp/: TANPA authenticated read — foto KTP hanya boleh dilihat pemilik
     // + Admin (verifikasi pengajuan Parent), bukan siapa pun yang login.
     [

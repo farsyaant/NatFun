@@ -231,3 +231,28 @@ describe("initUserPod — ktp/ (LANGKAH 4)", () => {
     expect(body).not.toContain(parentWebId);
   });
 });
+
+describe("initUserPod — family/requests/ (LANGKAH 5)", () => {
+  const webId = "https://child.example/profile/card#me";
+  const storage = "https://child.example/";
+
+  it("container family/requests/ dibuat", async () => {
+    fetchMock.mockClear();
+    await initUserPod(webId, storage);
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls).toContain("https://child.example/natfun/family/requests/");
+  });
+
+  it("ACL family/requests/: authenticated read + owner write, TANPA readAgents parent", async () => {
+    fetchMock.mockClear();
+    const parentWebId = "https://parent.example/profile/card#me";
+    await initUserPod(webId, storage, parentWebId);
+    const body = aclBodyFor("https://child.example/natfun/family/requests/");
+    expect(body).toBeDefined();
+    expect(body).toContain("acl:agentClass acl:AuthenticatedAgent");
+    expect(body).toContain("acl:mode acl:Read.");
+    expect(body).toContain(`acl:agent <${webId}>`);
+    expect(body).not.toContain(parentWebId);
+    expect(body).not.toContain("<#readAgents>");
+  });
+});

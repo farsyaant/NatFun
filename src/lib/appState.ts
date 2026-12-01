@@ -1,5 +1,5 @@
 import { appConfig } from "@/config/appConfig";
-import { fetchProfile, storageRootOf, type ProfileInfo } from "@/lib/profile";
+import { fetchProfile, fetchProfileCached, storageRootOf, type ProfileInfo } from "@/lib/profile";
 import { initUserPod, initOfficialPod, natfunRoot, findStorageOf, userPodPaths } from "@/lib/podInit";
 import { listContainer, readJson } from "@/lib/ldp";
 import { cleanupOwnApplication } from "@/lib/parentApplication";
@@ -65,32 +65,78 @@ export async function resolveRole(
   return "Child";
 }
 
+export type ParentOfDeps = RoleDeps & {
+  findStorage: (webId: string) => Promise<string | null>;
+};
+
+const defaultParentOfDeps: ParentOfDeps = {
+  ...defaultDeps,
+  findStorage: async (webId: string) => {
+    try {
+      const prof = await fetchProfileCached(webId);
+      return storageRootOf(webId, prof.storage);
+    } catch {
+      return null;
+    }
+  },
+};
+
+/** LANGKAH 5: tautan child→parent AKTIF hanya bila bisa diverifikasi dari DUA
+ *  sisi otoritatif — permintaan di Pod CHILD sendiri (family/requests/) dan
+ *  keputusan "accepted" di Pod PARENT sendiri (family/acceptances/) — dan
+ *  parent tersebut MASIH berperan Parent sekarang (resolveRole), sehingga
+ *  pencabutan status Parent oleh Admin otomatis memutus tautan pada login
+ *  berikutnya. Indeks di ${officialRoot}child-links/ tidak pernah dipercaya
+ *  langsung. Fail-closed: error apa pun pada satu kandidat dilewati; error
+ *  pada langkah awal (listUrls) → null. Lebih dari satu kandidat yang lolos
+ *  → dipilih yang dcterms:created tertua. */
 export async function resolveParentOf(
   webId: string,
   officialRoot: string,
   ownStorage: string,
-  deps: RoleDeps = defaultDeps,
+  deps: ParentOfDeps = defaultParentOfDeps,
 ): Promise<string | null> {
+  let reqUrls: string[];
   try {
-    const links = await deps.listUrls(`${officialRoot}child-links/`);
-    for (const linkUrl of links) {
-      const link = await deps.readDoc(linkUrl);
-      if (!link) continue;
-      if (base(String(link["natfun:childWebId"] ?? "")) !== base(webId)) continue;
-      const status = String(link["natfun:status"] ?? "pending");
-      const parent = String(link["natfun:parentWebId"] ?? "") || null;
-      if (status === "accepted") return parent;
-      if (status === "pending") {
-        const linkId = String(
-          link["natfun:linkId"] ?? linkUrl.split("/").pop()?.replace(".jsonld", "") ?? "",
+    reqUrls = await deps.listUrls(`${natfunRoot(ownStorage)}family/requests/`);
+  } catch {
+    return null;
+  }
+
+  const candidates: Array<{ parentWebId: string; created: string }> = [];
+  for (const reqUrl of reqUrls) {
+    try {
+      const req = await deps.readDoc(reqUrl);
+      if (!req) continue;
+      const linkId = String(req["natfun:linkId"] ?? "");
+      const childWebId = String(req["natfun:childWebId"] ?? "");
+      const parentWebId = String(req["natfun:parentWebId"] ?? "");
+      if (!linkId || !parentWebId) continue;
+      if (base(childWebId) !== base(webId)) continue;
+
+      const parentStorage = await deps.findStorage(parentWebId);
+      if (!parentStorage) continue;
+
+      const decision = await deps.readDoc(
+        `${natfunRoot(parentStorage)}family/acceptances/${linkId}.jsonld`,
       );
-        if (!linkId) continue;
-        const acc = await deps.readDoc(`${natfunRoot(ownStorage)}family/acceptances/${linkId}.jsonld`);
-        if (acc && String(acc["natfun:linkId"] ?? "") === linkId) return parent;
-      }
+      if (!decision) continue;
+      if (String(decision["natfun:status"] ?? "") !== "accepted") continue;
+      if (String(decision["natfun:linkId"] ?? "") !== linkId) continue;
+      if (base(String(decision["natfun:childWebId"] ?? "")) !== base(webId)) continue;
+      if (base(String(decision["natfun:parentWebId"] ?? "")) !== base(parentWebId)) continue;
+
+      if ((await resolveRole(parentWebId, officialRoot, deps)) !== "Parent") continue;
+
+      candidates.push({ parentWebId, created: String(req["dcterms:created"] ?? "") });
+    } catch {
+      // kegagalan satu kandidat (mis. Pod parent tak terjangkau) → lewati
     }
-  } catch {}
-  return null;
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.created.localeCompare(b.created));
+  return candidates[0].parentWebId;
 }
 
 export async function loadCatalog(officialRoot: string): Promise<CatalogIndex> {

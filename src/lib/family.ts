@@ -1,141 +1,307 @@
-import { postJsonToContainer, readJson, putJson, uuid, jsonLdContext, deleteResource } from "@/lib/ldp";
-import { listContainer } from "@/lib/ldp";
-import { fetch } from "@/lib/auth";
-import { webIdExists } from "@/lib/profile";
-import type { UserPodPaths } from "@/lib/podInit";
+import {
+  postJsonToContainer,
+  putJson,
+  readJson,
+  listContainer,
+  uuid,
+  jsonLdContext,
+  deleteResource,
+} from "@/lib/ldp";
+import { fetchProfileCached, storageRootOf, webIdExists } from "@/lib/profile";
+import { resolveRole } from "@/lib/appState";
+import { natfunRoot, type UserPodPaths } from "@/lib/podInit";
 
-export interface ChildLink {
+/**
+ * LANGKAH 5: link Child→Parent (arah: child meminta, parent menerima/menolak).
+ *
+ * Prinsip keamanan (jangan dilanggar): PERMINTAAN sah hanya bila ada di Pod
+ * CHILD sendiri (family/requests/); KEPUTUSAN sah hanya bila ada di Pod
+ * PARENT sendiri (family/acceptances/). Dokumen di
+ * ${officialRoot}child-links/ hanyalah indeks/kotak surat yang append-only
+ * dan bisa dipalsukan siapa pun — SELALU diverifikasi balik ke pod pemilik
+ * yang berwenang sebelum dipercaya.
+ */
+
+const base = (u: string): string => u.split("#")[0];
+
+export interface FamilyDeps {
+  listUrls: (container: string) => Promise<string[]>;
+  readDoc: (url: string) => Promise<Record<string, unknown> | null>;
+  findStorage: (webId: string) => Promise<string | null>;
+}
+
+const defaultFamilyDeps: FamilyDeps = {
+  listUrls: listContainer,
+  readDoc: (u) => readJson<Record<string, unknown>>(u),
+  findStorage: async (webId: string) => {
+    try {
+      const prof = await fetchProfileCached(webId);
+      return storageRootOf(webId, prof.storage);
+    } catch {
+      return null;
+    }
+  },
+};
+
+export interface LinkRequest {
   linkId: string;
   parentWebId: string;
-  childWebId: string;
-  status: "pending" | "accepted" | "declined";
   created: string;
 }
 
-export interface ChildAcceptance {
-  linkId: string;
-  accepted: string;
+export type LinkStatus = "none" | "pending" | "accepted" | "declined";
+
+export interface LinkState {
+  status: LinkStatus;
+  link?: LinkRequest;
 }
 
-/** FR-ROLE-02/03: Parent mengajukan link (validasi URL + profil fetch). */
-export async function requestChildLink(
-  officialRoot: string,
-  parentWebId: string,
+export interface IncomingRequest {
+  linkId: string;
+  childWebId: string;
+  parentWebId: string;
+  created: string;
+}
+
+export interface MyChild {
+  childWebId: string;
+  linkId: string;
+}
+
+/** Permintaan (sah) milik `childWebId` sendiri, dibaca dari Pod-nya sendiri. */
+async function readOwnRequests(
   childWebId: string,
+  childPaths: UserPodPaths,
+  deps: FamilyDeps,
+): Promise<LinkRequest[]> {
+  const urls = await deps.listUrls(childPaths.familyRequests).catch(() => [] as string[]);
+  const out: LinkRequest[] = [];
+  for (const url of urls) {
+    const doc = await deps.readDoc(url);
+    if (!doc) continue;
+    const linkId = String(doc["natfun:linkId"] ?? "");
+    const childId = String(doc["natfun:childWebId"] ?? "");
+    const parentWebId = String(doc["natfun:parentWebId"] ?? "");
+    if (!linkId || !parentWebId) continue;
+    if (base(childId) !== base(childWebId)) continue;
+    out.push({ linkId, parentWebId, created: String(doc["dcterms:created"] ?? "") });
+  }
+  return out;
+}
+
+/** Keputusan (sah) untuk satu permintaan, diverifikasi dari Pod PARENT itu
+ *  sendiri. Dokumen hilang/tidak cocok = belum ada keputusan ("pending"). */
+async function readDecisionFor(
+  childWebId: string,
+  req: LinkRequest,
+  deps: FamilyDeps,
+): Promise<"accepted" | "declined" | "pending"> {
+  try {
+    const parentStorage = await deps.findStorage(req.parentWebId);
+    if (!parentStorage) return "pending";
+    const decision = await deps.readDoc(
+      `${natfunRoot(parentStorage)}family/acceptances/${req.linkId}.jsonld`,
+    );
+    if (!decision) return "pending";
+    if (String(decision["natfun:linkId"] ?? "") !== req.linkId) return "pending";
+    if (base(String(decision["natfun:childWebId"] ?? "")) !== base(childWebId)) return "pending";
+    if (base(String(decision["natfun:parentWebId"] ?? "")) !== base(req.parentWebId)) return "pending";
+    const status = String(decision["natfun:status"] ?? "");
+    if (status === "accepted" || status === "declined") return status;
+    return "pending";
+  } catch {
+    return "pending";
+  }
+}
+
+/** Sisi Child — status tautan diturunkan dari permintaan Pod sendiri +
+ *  keputusan terverifikasi di Pod parent (bukan dari indeks child-links/).
+ *  `_officialRoot` disediakan untuk simetri signature dengan requestParentLink
+ *  (dipakai bersama dari Family.tsx) — tidak dibutuhkan oleh logika di sini. */
+export async function getMyLinkState(
+  childWebId: string,
+  childPaths: UserPodPaths,
+  _officialRoot: string,
+  deps: FamilyDeps = defaultFamilyDeps,
+): Promise<LinkState> {
+  const requests = await readOwnRequests(childWebId, childPaths, deps);
+  if (requests.length === 0) return { status: "none" };
+
+  const resolved: Array<{ req: LinkRequest; decision: "accepted" | "declined" | "pending" }> = [];
+  for (const req of requests) {
+    resolved.push({ req, decision: await readDecisionFor(childWebId, req, deps) });
+  }
+
+  const accepted = resolved.find((r) => r.decision === "accepted");
+  if (accepted) return { status: "accepted", link: accepted.req };
+
+  resolved.sort((a, b) => b.req.created.localeCompare(a.req.created)); // terbaru dulu
+  const latest = resolved[0];
+  return { status: latest.decision, link: latest.req };
+}
+
+/** Sisi Child — ajukan tautan ke satu WebID Parent. Urutan tulis: catatan
+ *  permintaan di Pod sendiri DULU, baru indeks ke child-links/ (bila gagal,
+ *  catatan sendiri dibersihkan agar tidak ada permintaan "yatim"). */
+export async function requestParentLink(
+  childWebId: string,
+  childPaths: UserPodPaths,
+  officialRoot: string,
+  parentWebIdInput: string,
+  deps: FamilyDeps = defaultFamilyDeps,
 ): Promise<void> {
-  const clean = childWebId.trim();
+  const clean = parentWebIdInput.trim();
   if (!/^https?:\/\//.test(clean)) {
     throw new Error("WebID harus berupa URL https://...");
   }
+  if (base(clean) === base(childWebId)) {
+    throw new Error("Tidak bisa menautkan ke diri sendiri.");
+  }
   if (!(await webIdExists(clean))) {
-    throw new Error("Profil WebID anak tidak dapat diambil. Periksa URL dan izinnya.");
+    throw new Error("Profil WebID parent tidak dapat diambil. Periksa URL dan izinnya.");
   }
-  await postJsonToContainer(`${officialRoot}child-links/`, {
-    "@context": jsonLdContext(),
-    "@type": "natfun:ChildLink",
-    "natfun:linkId": uuid(),
-    "natfun:parentWebId": parentWebId,
-    "natfun:childWebId": clean,
-    "natfun:status": "pending",
-    "dcterms:created": new Date().toISOString(),
-  });
-}
+  const role = await resolveRole(clean, officialRoot, deps);
+  if (role !== "Parent") {
+    throw new Error("Tidak bisa menautkan: pengguna ini belum berperan Parent.");
+  }
 
-/** FR-ROLE-04: daftar link request yang menunggu WebID ini. */
-export async function pendingLinksFor(
-  officialRoot: string,
-  webId: string,
-): Promise<ChildLink[]> {
-  const urls = await listContainer(`${officialRoot}child-links/`).catch(() => [] as string[]);
-  const out: ChildLink[] = [];
-  for (const url of urls) {
-    const doc = await readJson<Record<string, unknown>>(url);
-    if (!doc) continue;
-    const child = String(doc["natfun:childWebId"] ?? "");
-    if (child.split("#")[0] !== webId.split("#")[0]) continue;
-    const status = String(doc["natfun:status"] ?? "pending");
-    if (status === "accepted") continue;
-    out.push({
-      linkId: String(doc["natfun:linkId"] ?? url.split("/").pop()?.replace(".jsonld", "")),
-      parentWebId: String(doc["natfun:parentWebId"] ?? ""),
-      childWebId: child,
-      status: "pending",
-      created: String(doc["dcterms:created"] ?? ""),
+  const state = await getMyLinkState(childWebId, childPaths, officialRoot, deps);
+  if (state.status === "pending") {
+    throw new Error("Permintaan Anda masih menunggu persetujuan parent.");
+  }
+  if (state.status === "accepted") {
+    throw new Error("Anda sudah tertaut dengan parent.");
+  }
+
+  const linkId = uuid();
+  const created = new Date().toISOString();
+  const requestUrl = `${childPaths.familyRequests}${linkId}.jsonld`;
+
+  await putJson(requestUrl, {
+    "@context": jsonLdContext(),
+    "@type": "natfun:ChildLinkRequest",
+    "natfun:linkId": linkId,
+    "natfun:childWebId": childWebId,
+    "natfun:parentWebId": clean,
+    "dcterms:created": created,
+  });
+
+  try {
+    await postJsonToContainer(`${officialRoot}child-links/`, {
+      "@context": jsonLdContext(),
+      "@type": "natfun:ChildLinkIndex",
+      "natfun:linkId": linkId,
+      "natfun:childWebId": childWebId,
+      "natfun:parentWebId": clean,
+      "dcterms:created": created,
     });
+  } catch {
+    await deleteResource(requestUrl).catch(() => {});
+    throw new Error("Gagal mengirim permintaan ke Official Pod. Coba lagi nanti.");
   }
-  return out;
 }
 
-/** FR-ROLE-05: anak menerima → tulis acceptance di Pod anak + update status link. */
-export async function acceptChildLink(
-  link: ChildLink,
-  childPaths: UserPodPaths,
-  officialRoot: string,
-): Promise<void> {
-  await putJson(`${childPaths.familyAcceptances}${link.linkId}.jsonld`, {
-    "@context": jsonLdContext(),
-    "@type": "natfun:ChildAcceptance",
-    "natfun:linkId": link.linkId,
-    "dcterms:created": new Date().toISOString(),
-  });
-  // tandai accepted di Official Pod (hanya Admin/pemilik Official Pod bisa menulis;
-  // untuk prototipe, pengupdate-an status dilakukan Admin. Jika gagal, abaikan.)
-  await updateLinkStatus(officialRoot, link.linkId, "accepted").catch(() => {});
+/** Sisi Child — batalkan permintaan yang masih menunggu (hapus catatan sendiri). */
+export async function cancelMyPendingRequest(childPaths: UserPodPaths, linkId: string): Promise<void> {
+  await deleteResource(`${childPaths.familyRequests}${linkId}.jsonld`);
 }
 
-export async function declineChildLink(
+/** Sisi Parent — permintaan masuk, diverifikasi balik ke Pod child (indeks
+ *  child-links/ TIDAK pernah dipercaya begitu saja). Indeks palsu/tidak
+ *  terverifikasi dan yang sudah diputuskan dibuang diam-diam. */
+export async function listIncomingRequests(
+  parentWebId: string,
+  parentPaths: UserPodPaths,
   officialRoot: string,
-  linkId: string,
-): Promise<void> {
-  // FR-ROLE-06: Admin dapat menghapus link request
-  await updateLinkStatus(officialRoot, linkId, "declined").catch(() => {});
-}
+  deps: FamilyDeps = defaultFamilyDeps,
+): Promise<IncomingRequest[]> {
+  const indexUrls = await deps.listUrls(`${officialRoot}child-links/`).catch(() => [] as string[]);
+  const out: IncomingRequest[] = [];
+  for (const url of indexUrls) {
+    try {
+      const idx = await deps.readDoc(url);
+      if (!idx) continue;
+      const linkId = String(idx["natfun:linkId"] ?? "");
+      const childWebId = String(idx["natfun:childWebId"] ?? "");
+      const parentOfIndex = String(idx["natfun:parentWebId"] ?? "");
+      if (!linkId || !childWebId) continue;
+      if (base(parentOfIndex) !== base(parentWebId)) continue;
 
-/** Tulis status baru ke file link (dipakai oleh pihak berizin menulis). */
-export async function updateLinkStatus(
-  officialRoot: string,
-  linkId: string,
-  status: "accepted" | "declined",
-): Promise<void> {
-  const urls = await listContainer(`${officialRoot}child-links/`).catch(() => [] as string[]);
-  for (const url of urls) {
-    const doc = await readJson<Record<string, unknown>>(url);
-    if (!doc) continue;
-    if (String(doc["natfun:linkId"] ?? "") === linkId) {
-      await putJson(url, { ...doc, "natfun:status": status });
-      return;
+      // Sudah diputuskan? Keputusan sah hanya yang ada di Pod SAYA sendiri.
+      const existingDecision = await deps.readDoc(`${parentPaths.familyAcceptances}${linkId}.jsonld`);
+      if (existingDecision) continue;
+
+      // Verifikasi: permintaan otoritatif HARUS ada di Pod child.
+      const childStorage = await deps.findStorage(childWebId);
+      if (!childStorage) continue;
+      const req = await deps.readDoc(`${natfunRoot(childStorage)}family/requests/${linkId}.jsonld`);
+      if (!req) continue;
+      if (String(req["natfun:linkId"] ?? "") !== linkId) continue;
+      if (base(String(req["natfun:childWebId"] ?? "")) !== base(childWebId)) continue;
+      if (base(String(req["natfun:parentWebId"] ?? "")) !== base(parentWebId)) continue;
+
+      out.push({
+        linkId,
+        childWebId,
+        parentWebId: parentOfIndex,
+        created: String(idx["dcterms:created"] ?? ""),
+      });
+    } catch {
+      // indeks palsu atau Pod child tak terjangkau → lewati, jangan tampilkan
     }
   }
-}
-
-/** FR-ROLE-08 (S): daftar anak yang di-link oleh Parent ini. */
-export async function listMyChildLinks(
-  officialRoot: string,
-  parentWebId: string,
-): Promise<ChildLink[]> {
-  const urls = await listContainer(`${officialRoot}child-links/`).catch(() => [] as string[]);
-  const out: ChildLink[] = [];
-  for (const url of urls) {
-    const doc = await readJson<Record<string, unknown>>(url);
-    if (!doc) continue;
-    if (String(doc["natfun:parentWebId"] ?? "").split("#")[0] !== parentWebId.split("#")[0]) continue;
-    out.push({
-      linkId: String(doc["natfun:linkId"] ?? ""),
-      parentWebId: String(doc["natfun:parentWebId"] ?? ""),
-      childWebId: String(doc["natfun:childWebId"] ?? ""),
-      status: (String(doc["natfun:status"] ?? "pending") as "pending" | "accepted" | "declined"),
-      created: String(doc["dcterms:created"] ?? ""),
-    });
-  }
   return out;
 }
 
-/** FR-ROLE-06: cabut acceptance dari Pod sendiri. */
-export async function revokeAcceptance(
-  childPaths: UserPodPaths,
-  linkId: string,
+/** Sisi Parent — tulis keputusan (satu-satunya tulisan otoritatif) di Pod sendiri. */
+export async function decideLink(
+  parentWebId: string,
+  parentPaths: UserPodPaths,
+  request: IncomingRequest,
+  decision: "accepted" | "declined",
 ): Promise<void> {
-  await deleteResource(`${childPaths.familyAcceptances}${linkId}.jsonld`).catch(() => {});
+  await putJson(`${parentPaths.familyAcceptances}${request.linkId}.jsonld`, {
+    "@context": jsonLdContext(),
+    "@type": "natfun:ChildLinkDecision",
+    "natfun:linkId": request.linkId,
+    "natfun:childWebId": request.childWebId,
+    "natfun:parentWebId": parentWebId,
+    "natfun:status": decision,
+    "natfun:decidedAt": new Date().toISOString(),
+  });
 }
 
-export { fetch };
+/** Sisi Parent — anak terhubung, dari keputusan "accepted" milik sendiri,
+ *  diverifikasi balik: permintaan child masih ada dan menyebut saya sebagai parent. */
+export async function listMyChildren(
+  parentWebId: string,
+  parentPaths: UserPodPaths,
+  deps: FamilyDeps = defaultFamilyDeps,
+): Promise<MyChild[]> {
+  const urls = await deps.listUrls(parentPaths.familyAcceptances).catch(() => [] as string[]);
+  const out: MyChild[] = [];
+  for (const url of urls) {
+    try {
+      const doc = await deps.readDoc(url);
+      if (!doc) continue;
+      if (String(doc["natfun:status"] ?? "") !== "accepted") continue;
+      const linkId = String(doc["natfun:linkId"] ?? "");
+      const childWebId = String(doc["natfun:childWebId"] ?? "");
+      if (!linkId || !childWebId) continue;
+      if (base(String(doc["natfun:parentWebId"] ?? "")) !== base(parentWebId)) continue;
+
+      const childStorage = await deps.findStorage(childWebId);
+      if (!childStorage) continue;
+      const req = await deps.readDoc(`${natfunRoot(childStorage)}family/requests/${linkId}.jsonld`);
+      if (!req) continue;
+      if (String(req["natfun:linkId"] ?? "") !== linkId) continue;
+      if (base(String(req["natfun:childWebId"] ?? "")) !== base(childWebId)) continue;
+      if (base(String(req["natfun:parentWebId"] ?? "")) !== base(parentWebId)) continue;
+
+      out.push({ childWebId, linkId });
+    } catch {
+      // kegagalan verifikasi satu anak → lewati
+    }
+  }
+  return out;
+}

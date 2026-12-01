@@ -40,6 +40,7 @@ function paths(host: string): UserPodPaths {
     inbox: `${r}inbox/`,
     sent: `${r}messages/sent/`,
     familyAcceptances: `${r}family/acceptances/`,
+    familyRequests: `${r}family/requests/`,
     ktp: `${r}ktp/`,
   };
 }
