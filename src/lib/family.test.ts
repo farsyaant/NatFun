@@ -15,6 +15,7 @@ import {
   cancelMyPendingRequest,
   listIncomingRequests,
   decideLink,
+  disconnectChild,
   listMyChildren,
 } from "@/lib/family";
 
@@ -153,6 +154,28 @@ describe("getMyLinkState", () => {
     });
     const r = await getMyLinkState(CHILD, CHILD_PATHS, OFFICIAL_ROOT, d);
     expect(r.status).toBe("pending");
+  });
+
+  it("LANGKAH 6: keputusan revoked (parent memutus tautan) → status revoked, BUKAN declined, dengan parentWebId lama", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", PARENT, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "revoked"),
+    });
+    const r = await getMyLinkState(CHILD, CHILD_PATHS, OFFICIAL_ROOT, d);
+    expect(r.status).toBe("revoked");
+    expect(r.status).not.toBe("declined");
+    expect(r.link?.parentWebId).toBe(PARENT);
+  });
+
+  it("LANGKAH 6: setelah revoked, permintaan BARU (linkId baru) tetap bisa jadi pending", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", PARENT, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "revoked"),
+      "https://charlie.example/natfun/family/requests/l2.jsonld": requestDoc("l2", PARENT, "2026-02-01T00:00:00.000Z"),
+    });
+    const r = await getMyLinkState(CHILD, CHILD_PATHS, OFFICIAL_ROOT, d);
+    expect(r.status).toBe("pending");
+    expect(r.link?.linkId).toBe("l2");
   });
 });
 
@@ -343,6 +366,61 @@ describe("decideLink", () => {
   });
 });
 
+describe("disconnectChild (LANGKAH 6)", () => {
+  const PARENT_ACTOR = { role: "Parent" as const, parentWebId: null };
+  const CHILD_ACTOR = { role: "Child" as const, parentWebId: null };
+  const DECISION_URL = "https://parent.example/natfun/family/acceptances/l1.jsonld";
+
+  it("sukses: menulis ulang keputusan menjadi revoked, mempertahankan field lama", async () => {
+    const d = deps({
+      [DECISION_URL]: decisionDoc("l1", "accepted", { "natfun:decidedAt": "2026-01-01T00:00:00.000Z" }),
+    });
+    fetchMock.mockResolvedValueOnce(res(201));
+
+    await disconnectChild(PARENT_ACTOR, PARENT, PARENT_PATHS, "l1", d);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(DECISION_URL);
+    expect(init?.method).toBe("PUT");
+    const body = JSON.parse(String(init?.body));
+    expect(body["natfun:status"]).toBe("revoked");
+    expect(typeof body["natfun:revokedAt"]).toBe("string");
+    // field lama tetap ada
+    expect(body["natfun:linkId"]).toBe("l1");
+    expect(body["natfun:childWebId"]).toBe(CHILD);
+    expect(body["natfun:parentWebId"]).toBe(PARENT);
+    expect(body["natfun:decidedAt"]).toBe("2026-01-01T00:00:00.000Z");
+  });
+
+  it("gagal bila dokumen keputusan tidak ada, tidak menulis apa pun", async () => {
+    const d = deps({});
+    await expect(disconnectChild(PARENT_ACTOR, PARENT, PARENT_PATHS, "l1", d)).rejects.toThrow(
+      /tidak ditemukan/i,
+    );
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+
+  it("gagal bila status bukan accepted (mis. declined), tidak menulis apa pun", async () => {
+    const d = deps({ [DECISION_URL]: decisionDoc("l1", "declined") });
+    await expect(disconnectChild(PARENT_ACTOR, PARENT, PARENT_PATHS, "l1", d)).rejects.toThrow(
+      /berstatus diterima/i,
+    );
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+
+  it("gagal bila sudah revoked sebelumnya (tidak boleh revoke dua kali), tidak menulis apa pun", async () => {
+    const d = deps({ [DECISION_URL]: decisionDoc("l1", "revoked") });
+    await expect(disconnectChild(PARENT_ACTOR, PARENT, PARENT_PATHS, "l1", d)).rejects.toThrow();
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+
+  it("ditolak untuk actor non-Parent (Child), tidak membaca/menulis apa pun", async () => {
+    const d = deps({ [DECISION_URL]: decisionDoc("l1", "accepted") });
+    await expect(disconnectChild(CHILD_ACTOR, PARENT, PARENT_PATHS, "l1", d)).rejects.toThrow();
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+});
+
 describe("listMyChildren", () => {
   it("keputusan accepted + permintaan terverifikasi di pod child → tampil", async () => {
     const d = deps({
@@ -364,6 +442,15 @@ describe("listMyChildren", () => {
   it("keputusan declined → tidak tampil sebagai anak", async () => {
     const d = deps({
       "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "declined"),
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", PARENT, "2026-01-01T00:00:00.000Z"),
+    });
+    const out = await listMyChildren(PARENT, PARENT_PATHS, d);
+    expect(out).toEqual([]);
+  });
+
+  it("LANGKAH 6: keputusan revoked (tautan sudah diputus) → tidak tampil sebagai anak", async () => {
+    const d = deps({
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "revoked"),
       "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", PARENT, "2026-01-01T00:00:00.000Z"),
     });
     const out = await listMyChildren(PARENT, PARENT_PATHS, d);

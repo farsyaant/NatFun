@@ -10,6 +10,7 @@ import {
 import { fetchProfileCached, storageRootOf, webIdExists } from "@/lib/profile";
 import { resolveRole } from "@/lib/appState";
 import { natfunRoot, type UserPodPaths } from "@/lib/podInit";
+import { assertCan, type Actor } from "@/lib/permissions";
 
 /**
  * LANGKAH 5: link Child→Parent (arah: child meminta, parent menerima/menolak).
@@ -49,7 +50,7 @@ export interface LinkRequest {
   created: string;
 }
 
-export type LinkStatus = "none" | "pending" | "accepted" | "declined";
+export type LinkStatus = "none" | "pending" | "accepted" | "declined" | "revoked";
 
 export interface LinkState {
   status: LinkStatus;
@@ -90,12 +91,14 @@ async function readOwnRequests(
 }
 
 /** Keputusan (sah) untuk satu permintaan, diverifikasi dari Pod PARENT itu
- *  sendiri. Dokumen hilang/tidak cocok = belum ada keputusan ("pending"). */
+ *  sendiri. Dokumen hilang/tidak cocok = belum ada keputusan ("pending").
+ *  "revoked" (parent memutus tautan yang tadinya accepted) dibedakan dari
+ *  "declined" (parent menolak permintaan) — lihat LANGKAH 6. */
 async function readDecisionFor(
   childWebId: string,
   req: LinkRequest,
   deps: FamilyDeps,
-): Promise<"accepted" | "declined" | "pending"> {
+): Promise<"accepted" | "declined" | "revoked" | "pending"> {
   try {
     const parentStorage = await deps.findStorage(req.parentWebId);
     if (!parentStorage) return "pending";
@@ -107,7 +110,7 @@ async function readDecisionFor(
     if (base(String(decision["natfun:childWebId"] ?? "")) !== base(childWebId)) return "pending";
     if (base(String(decision["natfun:parentWebId"] ?? "")) !== base(req.parentWebId)) return "pending";
     const status = String(decision["natfun:status"] ?? "");
-    if (status === "accepted" || status === "declined") return status;
+    if (status === "accepted" || status === "declined" || status === "revoked") return status;
     return "pending";
   } catch {
     return "pending";
@@ -127,7 +130,7 @@ export async function getMyLinkState(
   const requests = await readOwnRequests(childWebId, childPaths, deps);
   if (requests.length === 0) return { status: "none" };
 
-  const resolved: Array<{ req: LinkRequest; decision: "accepted" | "declined" | "pending" }> = [];
+  const resolved: Array<{ req: LinkRequest; decision: "accepted" | "declined" | "revoked" | "pending" }> = [];
   for (const req of requests) {
     resolved.push({ req, decision: await readDecisionFor(childWebId, req, deps) });
   }
@@ -271,8 +274,42 @@ export async function decideLink(
   });
 }
 
-/** Sisi Parent — anak terhubung, dari keputusan "accepted" milik sendiri,
- *  diverifikasi balik: permintaan child masih ada dan menyebut saya sebagai parent. */
+/** Sisi Parent — putus tautan yang sudah diterima: tulis ulang dokumen
+ *  keputusan MILIK SENDIRI menjadi "revoked" (bukan dihapus), mempertahankan
+ *  field lain (linkId, childWebId, parentWebId, decidedAt). Hanya boleh
+ *  dipanggil oleh Parent (assertCan) dan hanya bila tautan sedang "accepted" —
+ *  tidak menulis apa pun bila dokumen tidak ada atau statusnya bukan itu. */
+export async function disconnectChild(
+  actor: Actor,
+  parentWebId: string,
+  parentPaths: UserPodPaths,
+  linkId: string,
+  deps: FamilyDeps = defaultFamilyDeps,
+): Promise<void> {
+  assertCan(actor, "manageChildren");
+
+  const url = `${parentPaths.familyAcceptances}${linkId}.jsonld`;
+  const doc = await deps.readDoc(url);
+  if (!doc) {
+    throw new Error("Tautan ini tidak ditemukan di Pod Anda.");
+  }
+  if (base(String(doc["natfun:parentWebId"] ?? "")) !== base(parentWebId)) {
+    throw new Error("Dokumen keputusan ini bukan milik Anda.");
+  }
+  if (String(doc["natfun:status"] ?? "") !== "accepted") {
+    throw new Error("Tautan ini tidak sedang berstatus diterima, tidak bisa diputus.");
+  }
+
+  await putJson(url, {
+    ...doc,
+    "natfun:status": "revoked",
+    "natfun:revokedAt": new Date().toISOString(),
+  });
+}
+
+/** Sisi Parent — anak terhubung, dari keputusan "accepted" milik sendiri
+ *  (TIDAK termasuk "revoked"/"declined"), diverifikasi balik: permintaan
+ *  child masih ada dan menyebut saya sebagai parent. */
 export async function listMyChildren(
   parentWebId: string,
   parentPaths: UserPodPaths,

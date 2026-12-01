@@ -9,6 +9,7 @@ vi.mock("@/lib/family", () => ({
   cancelMyPendingRequest: vi.fn(),
   listIncomingRequests: vi.fn(),
   decideLink: vi.fn(),
+  disconnectChild: vi.fn(),
   listMyChildren: vi.fn(),
 }));
 vi.mock("@/lib/profile", () => ({
@@ -23,6 +24,7 @@ import {
   cancelMyPendingRequest,
   listIncomingRequests,
   decideLink,
+  disconnectChild,
   listMyChildren,
 } from "@/lib/family";
 import Family from "@/pages/Family";
@@ -34,6 +36,7 @@ const requestParentLinkMock = requestParentLink as unknown as ReturnType<typeof 
 const cancelMock = cancelMyPendingRequest as unknown as ReturnType<typeof vi.fn>;
 const listIncomingMock = listIncomingRequests as unknown as ReturnType<typeof vi.fn>;
 const decideLinkMock = decideLink as unknown as ReturnType<typeof vi.fn>;
+const disconnectChildMock = disconnectChild as unknown as ReturnType<typeof vi.fn>;
 const listMyChildrenMock = listMyChildren as unknown as ReturnType<typeof vi.fn>;
 
 const LINK = { linkId: "l1", parentWebId: "https://alice.example/profile/card#me", created: "" };
@@ -78,6 +81,14 @@ describe("Family — Child", () => {
     getMyLinkStateMock.mockResolvedValue({ status: "accepted", link: LINK });
     render(<Family />);
     await waitFor(() => expect(screen.getByText(/keluar lalu masuk lagi/i)).toBeInTheDocument());
+  });
+
+  it("LANGKAH 6: status revoked → pesan diputus parent, catatan akses chat, DAN form tampil lagi", async () => {
+    getMyLinkStateMock.mockResolvedValue({ status: "revoked", link: LINK });
+    render(<Family />);
+    await waitFor(() => expect(screen.getByText(/diputus oleh parent/i)).toBeInTheDocument());
+    expect(screen.getByText(/login berikutnya/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kirim permintaan" })).toBeInTheDocument();
   });
 
   it("state.parentWebId sudah terisi → 'Terhubung dengan ...', tidak panggil getMyLinkState", async () => {
@@ -190,5 +201,60 @@ describe("Family — Parent", () => {
     await waitFor(() =>
       expect(screen.getAllByText("https://charlie.example/profile/card#me").length).toBeGreaterThan(0),
     );
+  });
+
+  describe("LANGKAH 6 — putus tautan (konfirmasi dua langkah)", () => {
+    const CHILD_LINK = { childWebId: "https://charlie.example/profile/card#me", linkId: "l1" };
+
+    beforeEach(() => {
+      listIncomingMock.mockResolvedValue([]);
+      listMyChildrenMock.mockResolvedValue([CHILD_LINK]);
+    });
+
+    it("klik pertama ('Putus tautan') TIDAK memanggil disconnectChild, hanya menampilkan konfirmasi", async () => {
+      render(<Family />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument());
+      await userEvent.click(screen.getByRole("button", { name: "Putus tautan" }));
+      expect(disconnectChildMock).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Yakin putus?" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Batal" })).toBeInTheDocument();
+    });
+
+    it("'Batal' membatalkan konfirmasi tanpa memanggil disconnectChild", async () => {
+      render(<Family />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument());
+      await userEvent.click(screen.getByRole("button", { name: "Putus tautan" }));
+      await userEvent.click(screen.getByRole("button", { name: "Batal" }));
+      expect(disconnectChildMock).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument();
+    });
+
+    it("klik 'Yakin putus?' memanggil disconnectChild dengan linkId, lalu memuat ulang daftar", async () => {
+      disconnectChildMock.mockResolvedValue(undefined);
+      listMyChildrenMock.mockResolvedValueOnce([CHILD_LINK]).mockResolvedValueOnce([]);
+      render(<Family />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument());
+      await userEvent.click(screen.getByRole("button", { name: "Putus tautan" }));
+      await userEvent.click(screen.getByRole("button", { name: "Yakin putus?" }));
+      await waitFor(() =>
+        expect(disconnectChildMock).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          "l1",
+        ),
+      );
+      await waitFor(() => expect(screen.getByText("Belum ada anak terhubung.")).toBeInTheDocument());
+    });
+
+    it("disconnectChild gagal → error tampil (role=alert)", async () => {
+      disconnectChildMock.mockRejectedValue(new Error("Tidak diizinkan: manageChildren"));
+      render(<Family />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument());
+      await userEvent.click(screen.getByRole("button", { name: "Putus tautan" }));
+      await userEvent.click(screen.getByRole("button", { name: "Yakin putus?" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+      expect(screen.getByRole("alert").textContent).toMatch(/manageChildren/);
+    });
   });
 });

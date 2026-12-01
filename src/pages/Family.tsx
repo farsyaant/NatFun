@@ -6,6 +6,7 @@ import {
   cancelMyPendingRequest,
   listIncomingRequests,
   decideLink,
+  disconnectChild,
   listMyChildren,
   type LinkState,
   type IncomingRequest,
@@ -26,6 +27,7 @@ export default function Family() {
   const [incoming, setIncoming] = useState<IncomingRequest[]>([]);
   const [children, setChildren] = useState<MyChild[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [confirmingLinkId, setConfirmingLinkId] = useState<string | null>(null);
 
   const role = state?.role;
 
@@ -109,6 +111,23 @@ export default function Family() {
     }
   };
 
+  const disconnect = async (child: MyChild) => {
+    if (!state?.podPaths) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const actor = { role: state.role, parentWebId: state.parentWebId };
+      await disconnectChild(actor, state.profile.webId, state.podPaths, child.linkId);
+      setConfirmingLinkId(null);
+      setMsg("Tautan diputus.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memutus tautan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (role === "Parent") {
     return (
       <div className="mx-auto max-w-xl space-y-6 p-4">
@@ -158,6 +177,32 @@ export default function Family() {
                   <p className="font-semibold">{names[c.childWebId] ?? c.childWebId}</p>
                   <p className="break-all text-xs text-stone-400">{c.childWebId}</p>
                 </div>
+                {confirmingLinkId === c.linkId ? (
+                  <div className="flex gap-2">
+                    <button
+                      disabled={busy}
+                      onClick={() => disconnect(c)}
+                      className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Yakin putus?
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => setConfirmingLinkId(null)}
+                      className="rounded-md border border-stone-300 px-3 py-1.5 text-xs disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() => setConfirmingLinkId(c.linkId)}
+                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs text-red-700 disabled:opacity-50"
+                  >
+                    Putus tautan
+                  </button>
+                )}
               </li>
             ))}
             {children.length === 0 && (
@@ -221,7 +266,19 @@ export default function Family() {
         </p>
       )}
 
-      {(status === "none" || status === "declined") && (
+      {status === "revoked" && (
+        <div className="space-y-1">
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            Tautan dengan <strong>{parentName ?? linkState?.link?.parentWebId}</strong> diputus oleh
+            parent. Anda dapat mengajukan tautan baru.
+          </p>
+          <p className="text-xs text-stone-400">
+            Akses parent lama untuk membaca pesan Anda akan berakhir saat Anda login berikutnya.
+          </p>
+        </div>
+      )}
+
+      {(status === "none" || status === "declined" || status === "revoked") && (
         <>
           {status === "declined" && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">

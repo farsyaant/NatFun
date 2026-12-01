@@ -10,6 +10,7 @@ import {
 import { fetch } from "@/lib/auth";
 import { validatePhotoFile, stripExif } from "@/lib/image";
 import { appConfig } from "@/config/appConfig";
+import { assertCan, type Actor } from "@/lib/permissions";
 import type { UserPodPaths } from "@/lib/podInit";
 
 /**
@@ -34,6 +35,25 @@ export interface ParentRequestRecord {
   ktpUrl: string;
   created: string;
 }
+
+export interface ApprovedParent {
+  docId: string;
+  parentWebId: string;
+  decidedAt: string;
+}
+
+/** Dependency yang bisa disuntik (pola sama dengan appState/family) — hanya
+ *  dipakai oleh fungsi Admin BARU di bawah (LANGKAH 6) agar mudah dites tanpa
+ *  RDF container listing sungguhan; fungsi lama di file ini tidak diubah. */
+export interface AdminDeps {
+  listUrls: (container: string) => Promise<string[]>;
+  readDoc: (url: string) => Promise<Record<string, unknown> | null>;
+}
+
+const defaultAdminDeps: AdminDeps = {
+  listUrls: listContainer,
+  readDoc: (u) => readJson<Record<string, unknown>>(u),
+};
 
 function applicationUrl(paths: UserPodPaths): string {
   return `${paths.ktp}application.jsonld`;
@@ -221,4 +241,56 @@ export async function decideRequest(
     "natfun:decidedAt": new Date().toISOString(),
   });
   await deleteResource(request.requestUrl);
+}
+
+/** LANGKAH 6 (Admin): daftar Parent aktif (status "approved" di parents/). */
+export async function listApprovedParents(
+  officialRoot: string,
+  deps: AdminDeps = defaultAdminDeps,
+): Promise<ApprovedParent[]> {
+  const urls = await deps.listUrls(`${officialRoot}parents/`).catch(() => [] as string[]);
+  const out: ApprovedParent[] = [];
+  for (const url of urls) {
+    const doc = await deps.readDoc(url);
+    if (!doc) continue;
+    if (String(doc["natfun:status"] ?? "") !== "approved") continue;
+    const parentWebId = String(doc["natfun:parentWebId"] ?? "");
+    if (!parentWebId) continue;
+    out.push({
+      docId: url.split("/").pop()?.replace(".jsonld", "") ?? "",
+      parentWebId,
+      decidedAt: String(doc["natfun:decidedAt"] ?? ""),
+    });
+  }
+  return out;
+}
+
+/** LANGKAH 6 (Admin): cabut status Parent — tulis ulang dokumen status MILIK
+ *  SENDIRI (Official Pod) menjadi "revoked" (bukan dihapus), mempertahankan
+ *  field lain (requestId dll.). resolveRole lalu memperlakukan WebID ini
+ *  sebagai Child lagi, dan resolveParentOf (syarat "parent masih Parent")
+ *  otomatis memutus setiap tautan child ke parent ini pada login berikutnya. */
+export async function revokeParent(
+  actor: Actor,
+  officialRoot: string,
+  parentWebId: string,
+  deps: AdminDeps = defaultAdminDeps,
+): Promise<void> {
+  assertCan(actor, "moderate");
+
+  const docId = await parentDocId(parentWebId);
+  const url = statusUrl(officialRoot, docId);
+  const doc = await deps.readDoc(url);
+  if (!doc) {
+    throw new Error("Dokumen status Parent ini tidak ditemukan.");
+  }
+  if (String(doc["natfun:status"] ?? "") !== "approved") {
+    throw new Error("Hanya Parent berstatus approved yang bisa dicabut.");
+  }
+
+  await putJson(url, {
+    ...doc,
+    "natfun:status": "revoked",
+    "natfun:revokedAt": new Date().toISOString(),
+  });
 }

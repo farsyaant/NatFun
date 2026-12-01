@@ -114,13 +114,54 @@ describe("resolveParentOf (LANGKAH 5 — verifikasi dua sisi otoritatif)", () =>
     expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
   });
 
-  it("4) accepted TAPI parent tidak lagi berperan Parent (dokumen parents/ hilang/revoked) → null", async () => {
+  it("4) accepted TAPI parent tidak lagi berperan Parent (dokumen parents/ hilang) → null", async () => {
     const d = deps({
       "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
       "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted"),
       // tidak ada dokumen parents/ approved untuk `parent` (mis. sudah revoked/dihapus admin)
     });
     expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("4b) LANGKAH 6: admin mencabut status Parent (parents/ berstatus revoked, bukan hilang) → null", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "accepted"),
+      "https://official.example/natfun/parents/p1.jsonld": {
+        "natfun:parentWebId": parent,
+        "natfun:status": "revoked",
+      },
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("4c) LANGKAH 6: parent MEMUTUS tautan sendiri (keputusan berstatus revoked, bukan accepted) → null", async () => {
+    const d = deps({
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "revoked"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(),
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBeNull();
+  });
+
+  it("4d) LANGKAH 6: setelah revoked, permintaan BARU (linkId baru) ke parent lain tetap bisa diterima", async () => {
+    const parent2 = "https://parent2.example/profile/card#me";
+    const d = deps({
+      // tautan lama ke `parent`: sudah diputus
+      "https://charlie.example/natfun/family/requests/l1.jsonld": requestDoc("l1", parent, "2026-01-01T00:00:00.000Z"),
+      "https://parent.example/natfun/family/acceptances/l1.jsonld": decisionDoc("l1", "revoked"),
+      "https://official.example/natfun/parents/p1.jsonld": approvedParentDoc(parent),
+      // permintaan baru ke parent2: diterima
+      "https://charlie.example/natfun/family/requests/l2.jsonld": requestDoc("l2", parent2, "2026-02-01T00:00:00.000Z"),
+      "https://parent2.example/natfun/family/acceptances/l2.jsonld": {
+        "natfun:linkId": "l2",
+        "natfun:childWebId": child,
+        "natfun:parentWebId": parent2,
+        "natfun:status": "accepted",
+      },
+      "https://official.example/natfun/parents/p2.jsonld": approvedParentDoc(parent2),
+    });
+    expect(await resolveParentOf(child, officialRoot, childStorage, d)).toBe(parent2);
   });
 
   it("5) childWebId pada keputusan TIDAK cocok (mis. keputusan untuk anak lain) → null", async () => {

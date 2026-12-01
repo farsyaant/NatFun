@@ -21,7 +21,10 @@ import {
   submitApplication,
   cleanupOwnApplication,
   decideRequest,
+  listApprovedParents,
+  revokeParent,
   type ParentRequestRecord,
+  type AdminDeps,
 } from "@/lib/parentApplication";
 
 const fetchMock = fetch as unknown as Mock;
@@ -54,6 +57,16 @@ function jsonRes(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** deps() in-memory ala appState/family, untuk fungsi Admin LANGKAH 6
+ *  (listApprovedParents/revokeParent) — tanpa perlu RDF container sungguhan. */
+function adminDeps(links: Record<string, unknown | null>): AdminDeps {
+  return {
+    listUrls: async (c: string) => Object.keys(links).filter((u) => u.startsWith(c)),
+    readDoc: async (u: string): Promise<Record<string, unknown> | null> =>
+      u in links ? (links[u] as Record<string, unknown>) : null,
+  };
 }
 
 const WEBID = "https://alice.example/profile/card#me";
@@ -118,6 +131,13 @@ describe("getApplicationStatus", () => {
       .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r4", "natfun:status": "rejected" }));
     expect(await getApplicationStatus(WEBID, OFFICIAL_ROOT, P)).toBe("rejected");
   });
+
+  it("LANGKAH 6: dokumen status requestId SAMA, status revoked (admin mencabut Parent) → revoked", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r5", "natfun:ktpUrl": `${P.ktp}x.jpg` }))
+      .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r5", "natfun:status": "revoked" }));
+    expect(await getApplicationStatus(WEBID, OFFICIAL_ROOT, P)).toBe("revoked");
+  });
 });
 
 describe("submitApplication", () => {
@@ -177,6 +197,22 @@ describe("submitApplication", () => {
       .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r1", "natfun:status": "approved" }));
     await expect(submitApplication(FILE, WEBID, P, OFFICIAL_ROOT)).rejects.toThrow(/disetujui/i);
     expect(fetchMock.mock.calls.length).toBe(2);
+  });
+
+  it("LANGKAH 6: status saat ini revoked → BOLEH mengajukan ulang (requestId baru, bukan diblokir)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r-lama", "natfun:ktpUrl": `${P.ktp}lama.jpg` })) // status check: local
+      .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r-lama", "natfun:status": "revoked" })) // status check: revoked, bukan pending/approved
+      .mockResolvedValueOnce(res(201)) // PUT ktp file baru
+      .mockResolvedValueOnce(res(201)) // PUT application.jsonld baru (requestId baru menimpa punya lama)
+      .mockResolvedValueOnce(res(201, { Location: `${OFFICIAL_ROOT}parent-requests/x2.jsonld` })); // POST
+
+    await submitApplication(FILE, WEBID, P, OFFICIAL_ROOT);
+
+    const calls = fetchMock.mock.calls;
+    expect(calls.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "GET", "PUT", "PUT", "POST"]);
+    const newApplicationBody = JSON.parse(String(calls[3][1]?.body));
+    expect(newApplicationBody["natfun:requestId"]).not.toBe("r-lama");
   });
 });
 
@@ -262,5 +298,99 @@ describe("decideRequest", () => {
     await expect(decideRequest(OFFICIAL_ROOT, REQUEST, "approved")).rejects.toThrow();
     const calls = fetchMock.mock.calls;
     expect(calls.map(([, init]) => init?.method ?? "GET")).toEqual(["PUT"]);
+  });
+});
+
+describe("listApprovedParents (LANGKAH 6)", () => {
+  it("hanya dokumen berstatus approved yang tampil", async () => {
+    const d = adminDeps({
+      "https://official.example/natfun/parents/p1.jsonld": {
+        "natfun:parentWebId": "https://alice.example/profile/card#me",
+        "natfun:status": "approved",
+        "natfun:decidedAt": "2026-01-01T00:00:00.000Z",
+      },
+      "https://official.example/natfun/parents/p2.jsonld": {
+        "natfun:parentWebId": "https://bob.example/profile/card#me",
+        "natfun:status": "revoked",
+      },
+      "https://official.example/natfun/parents/p3.jsonld": {
+        "natfun:parentWebId": "https://carol.example/profile/card#me",
+        "natfun:status": "rejected",
+      },
+    });
+    const out = await listApprovedParents(OFFICIAL_ROOT, d);
+    expect(out).toEqual([
+      { docId: "p1", parentWebId: "https://alice.example/profile/card#me", decidedAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+  });
+
+  it("container kosong/tidak terjangkau → daftar kosong, tidak melempar", async () => {
+    const d: AdminDeps = {
+      listUrls: async () => {
+        throw new Error("jaringan putus");
+      },
+      readDoc: async () => null,
+    };
+    await expect(listApprovedParents(OFFICIAL_ROOT, d)).resolves.toEqual([]);
+  });
+});
+
+describe("revokeParent (LANGKAH 6)", () => {
+  const ADMIN_ACTOR = { role: "Admin" as const, parentWebId: null };
+  const PARENT_ACTOR = { role: "Parent" as const, parentWebId: null };
+  const PARENT_WEBID = "https://alice.example/profile/card#me";
+  let STATUS_URL: string;
+
+  beforeEach(async () => {
+    STATUS_URL = `${OFFICIAL_ROOT}parents/${await parentDocId(PARENT_WEBID)}.jsonld`;
+  });
+
+  it("sukses: menulis ulang status menjadi revoked, mempertahankan field lama (mis. requestId)", async () => {
+    const d = adminDeps({
+      [STATUS_URL]: {
+        "natfun:parentWebId": PARENT_WEBID,
+        "natfun:status": "approved",
+        "natfun:requestId": "r1",
+        "natfun:decidedAt": "2026-01-01T00:00:00.000Z",
+      },
+    });
+    fetchMock.mockResolvedValueOnce(res(201));
+
+    await revokeParent(ADMIN_ACTOR, OFFICIAL_ROOT, PARENT_WEBID, d);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(STATUS_URL);
+    expect(init?.method).toBe("PUT");
+    const body = JSON.parse(String(init?.body));
+    expect(body["natfun:status"]).toBe("revoked");
+    expect(typeof body["natfun:revokedAt"]).toBe("string");
+    expect(body["natfun:requestId"]).toBe("r1"); // field lama dipertahankan
+    expect(body["natfun:decidedAt"]).toBe("2026-01-01T00:00:00.000Z");
+  });
+
+  it("ditolak untuk actor non-Admin, tidak menulis apa pun", async () => {
+    const d = adminDeps({
+      [STATUS_URL]: { "natfun:parentWebId": PARENT_WEBID, "natfun:status": "approved" },
+    });
+    await expect(revokeParent(PARENT_ACTOR, OFFICIAL_ROOT, PARENT_WEBID, d)).rejects.toThrow();
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+
+  it("gagal bila dokumen status tidak ditemukan, tidak menulis apa pun", async () => {
+    const d = adminDeps({});
+    await expect(revokeParent(ADMIN_ACTOR, OFFICIAL_ROOT, PARENT_WEBID, d)).rejects.toThrow(
+      /tidak ditemukan/i,
+    );
+    expect(fetchMock.mock.calls.length).toBe(0);
+  });
+
+  it("gagal bila status bukan approved (mis. rejected), tidak menulis apa pun", async () => {
+    const d = adminDeps({
+      [STATUS_URL]: { "natfun:parentWebId": PARENT_WEBID, "natfun:status": "rejected" },
+    });
+    await expect(revokeParent(ADMIN_ACTOR, OFFICIAL_ROOT, PARENT_WEBID, d)).rejects.toThrow(
+      /approved/i,
+    );
+    expect(fetchMock.mock.calls.length).toBe(0);
   });
 });
