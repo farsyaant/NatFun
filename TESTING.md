@@ -4,12 +4,17 @@ Terstruktur per fitur (SRS §2.2 / PRD §6). Login dulu di `http://localhost:517
 
 **Persiapan akun:**
 
-| Peran | Provider | Keterangan |
+| Akun | Provider | Keterangan |
 |---|---|---|
 | Admin | solidcommunity.net (`natfun` + WebID terdaftar) | pemilik Official Pod, set di `.env.local` |
-| Parent A (Alice) | solidcommunity.net | pengunggah |
-| Parent B (Bob) | solidcommunity.net | penerima interaksi |
-| Child (Charlie) | CSS lokal `http://localhost:3000/` | read-only |
+| Alice | solidcommunity.net | diajukan jadi Parent via TC-02, lalu pengunggah |
+| Bob | solidcommunity.net | diajukan jadi Parent via TC-02, penerima interaksi |
+| Charlie | CSS lokal `http://localhost:3000/` | tetap Child, ditautkan ke Alice via TC-02 |
+
+> **Peran sekarang tidak melekat ke provider** — SEMUA akun baru (termasuk
+> Alice/Bob) mulai sebagai `Child` baca-saja. Lihat `docs/ROLES.md` untuk
+> model peran lengkap (pengajuan Parent dengan KTP, tautan Child→Parent,
+> pemutusan, pencabutan).
 
 ---
 
@@ -24,17 +29,20 @@ Terstruktur per fitur (SRS §2.2 / PRD §6). Login dulu di `http://localhost:517
 | 1.5 | Klik "Keluar" | Kembali ke landing; konten tidak terlihat lagi. |
 | 1.6 | Isi field "URL IdP lain" dengan `http://localhost:3000/` → login | Login ke CSS lokal berhasil (multi-provider). |
 
-## TC-02 — F-02 Peran & Child Linking
+## TC-02 — Peran: pengajuan Parent & tautan Child→Parent (lihat `docs/ROLES.md`)
 
 | # | Langkah | Hasil diharapkan |
 |---|---|---|
-| 2.1 | Login pertama kali sebagai Alice | Console menampilkan proses inisialisasi; container `natfun/` muncul di Pod Alice (cek via SolidOS). |
-| 2.2 | Login sebagai Admin | Peran `Admin` di header; menu "Moderasi" muncul. |
-| 2.3 | Sebagai Alice, buka `/family`, masukkan WebID Charlie (CSS lokal) → "Ajukan tautan" | Muncul pesan sukses; entri baru di `child-links/` Official Pod. |
-| 2.4 | Login sebagai Charlie → buka `/family` | Permintaan dari Alice tampil dengan nama Alice. |
-| 2.5 | Charlie klik "Terima" → logout → login lagi | Peran Charlie = `Child`; menu Unggah/Mengikuti/Pesan/Moderasi hilang. |
-| 2.6 | Sebagai Alice, cek daftar di `/family` | Status Charlie = "Diterima" (FR-ROLE-08). |
-| 2.7 | Masukkan WebID acak/tak valid → "Ajukan tautan" | Error "Profil WebID anak tidak dapat diambil…". |
+| 2.1 | Login sebagai Admin (sebelum akun lain, sekali saja) | Official Pod + container peran (`parents/`, `parent-requests/`, `child-links/`) ter-init. |
+| 2.2 | Login pertama kali sebagai Alice | Peran `Alice` = `Child`; menu hanya "Jelajahi", "Keluarga", "Jadi Parent". |
+| 2.3 | Alice buka `/apply-parent`, unggah foto KTP (JPEG/PNG/WebP ≤5 MB) → "Ajukan menjadi Parent" | Status berubah jadi "Pengajuan Anda sedang menunggu keputusan Admin." |
+| 2.4 | Login Admin → `/admin/parents` | Pengajuan Alice tampil dengan pratinjau KTP + WebID; klik "Setujui". |
+| 2.5 | Login Alice lagi | Peran = `Parent`; foto KTP sudah terhapus dari Pod Alice (`cleanupOwnApplication`); menu Unggah muncul. |
+| 2.6 | Login Charlie (CSS lokal, masih `Child`) → `/family` → masukkan WebID Alice → "Kirim permintaan" | Status "Menunggu persetujuan Alice." |
+| 2.7 | Login Alice → `/family` → lihat permintaan masuk Charlie → "Terima" | Pesan "Permintaan diterima."; Charlie masuk daftar "Anak terhubung". |
+| 2.8 | Login Charlie lagi | `parentWebId` terisi (lihat log `[NatFun]` di console); menu Unggah/Mengikuti/Pesan terbuka; suka/komentar entri berfungsi. |
+| 2.9 (opsional) | Alice `/family` → anak Charlie → "Putus tautan" (konfirmasi 2 langkah) | Login Charlie lagi → kembali baca-saja; bisa ajukan tautan baru. |
+| 2.10 (opsional) | Admin `/admin/parents` bagian "Parent aktif" → "Cabut status Parent" Alice | Login Alice lagi → kembali `Child`. |
 
 ## TC-03 — F-03 Katalog Resmi (seed)
 

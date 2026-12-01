@@ -4,7 +4,9 @@ Aplikasi web terdesentralisasi berbasis **Solid**: data pengguna (foto, observas
 komentar, follow, pesan) tersimpan di **Pod milik pengguna**, aplikasi hanya *view* tanpa
 backend dan tanpa database (SPA statis).
 
-Dokumen pendukung: `NatFun_SRS.md`, `NatFun_PRD.md`.
+Dokumen pendukung: `docs/NatFun_SRS.md`, `docs/NatFun_PRD.md`. Model peran
+(Child/Parent/Admin), alur pengajuan/tautan/pemutusan keluarga, model
+kepercayaan, dan keterbatasan yang diketahui: **`docs/ROLES.md`**.
 
 ## Stack
 
@@ -26,17 +28,22 @@ src/
     auth.ts             # Solid-OIDC login/logout/restore
     profile.ts          # WebID profile (nama, pim:storage)
     acl.ts / podInit.ts # struktur container + ACL WAC (Appendix A)
+    identity.ts         # WebID Admin sebagai acl:agent (fallback fragment "#me")
     ldp.ts              # listContainer / putJson / postJson / delete
-    appState.ts         # resolusi peran (FR-ROLE-01) + load state
+    appState.ts         # resolusi peran (Admin>Parent>Child) + load state
+    permissions.ts      # satu-satunya sumber aturan izin per Action (lihat docs/ROLES.md)
     catalog.ts          # index katalog, submission, decision, report
     observations.ts     # unggah observasi + EXIF strip
     interactions.ts     # like/comment + verifikasi lazy (FR-INT-05)
     social.ts           # follow + mutual dihitung saat tampil
     messages.ts         # DM pod-to-pod (inbox/sent)
-    family.ts           # child link + acceptance
+    family.ts           # tautan Child→Parent: ajukan/terima/tolak/putus
+    parentApplication.ts # pengajuan Parent dengan KTP, dimoderasi Admin
+    monitoring.ts        # Parent memantau suka/komentar/chat anak tertaut
     image.ts            # strip EXIF, thumbnail
   pages/                # Landing, Browse, EntryDetail, Upload, MySubmissions,
-                        # Following, Messages, Family, AdminQueue, Profile
+                        # Following, Messages, Family, AdminQueue, Profile,
+                        # ParentApplication, AdminParentRequests, Monitor
 scripts/
   fetchSeedPhotos.mjs   # unduh foto berlisensi dari Wikimedia Commons
   seedOfficialPod.mjs   # tulis entri resmi ke Official Pod (perlu client credentials)
@@ -53,6 +60,11 @@ Salin `.env.example` → `.env.local` lalu isi `VITE_NATFUN_ADMIN_WEBID` (lihat 
 Env hanya dibaca saat dev server dimulai — **restart** setelah mengubahnya.
 
 ## Test otomatis (TDD)
+
+> **Node ≥ 22.15 dibutuhkan untuk `npm test`** (lihat `.nvmrc`/`engines.node`
+> di `package.json`) — Vitest gagal start test worker di Node lebih lama
+> karena dependensi `jsdom`/`undici`. `npm run build`/`npm run lint` tidak
+> punya batasan versi Node ini.
 
 ```bash
 npm test        # Vitest + Testing Library (100+ test)
