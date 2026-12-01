@@ -12,6 +12,13 @@
  *  SEED_IDP=https://solidcommunity.net/ \
  *  SEED_CLIENT_ID=xxx SEED_CLIENT_SECRET=yyy \
  *  node scripts/seedOfficialPod.mjs
+ *
+ * PENTING (LANGKAH 8): skrip ini TIDAK membuat/mengubah ACL container peran
+ * aplikasi (parents/, parent-requests/, child-links/) — itu dibentuk oleh
+ * initOfficialPod (src/lib/podInit.ts) saat Admin login lewat aplikasi, dan
+ * memakai generator ACL yang BERBEDA (src/lib/acl.ts, bukan aclTurtle.mjs di
+ * sini). Setelah menjalankan skrip seed APA PUN di berkas ini, login SEKALI
+ * sebagai Admin di aplikasi agar ACL peran dibentuk/diperbarui ulang.
  */
 
 import { readFile } from "node:fs/promises";

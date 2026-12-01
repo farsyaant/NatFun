@@ -256,3 +256,31 @@ describe("initUserPod — family/requests/ (LANGKAH 5)", () => {
     expect(body).not.toContain("<#readAgents>");
   });
 });
+
+describe("initUserPod — activities/likes/ dan activities/comments/ (LANGKAH 7)", () => {
+  // Temuan A.1: kedua container ini SUDAH read:"auth" (authenticated umum),
+  // bukan owner-only — parent (yang login) SUDAH bisa membacanya tanpa
+  // readAgents tambahan. Keputusan A.2: TIDAK menambah izin baru di sini;
+  // tes ini jadi regresi atas temuan itu, bukan atas perubahan ACL baru.
+  const webId = "https://child.example/profile/card#me";
+  const storage = "https://child.example/";
+  const parentWebId = "https://parent.example/profile/card#me";
+
+  it("ACL activities/likes/ & activities/comments/: authenticated read, TANPA readAgents, terlepas dari parentWebId", async () => {
+    for (const pw of [parentWebId, null, undefined]) {
+      fetchMock.mockClear();
+      await initUserPod(webId, storage, pw);
+      for (const url of [
+        "https://child.example/natfun/activities/likes/",
+        "https://child.example/natfun/activities/comments/",
+      ]) {
+        const body = aclBodyFor(url);
+        expect(body).toBeDefined();
+        expect(body).toContain("acl:agentClass acl:AuthenticatedAgent");
+        expect(body).toContain("acl:mode acl:Read.");
+        expect(body).not.toContain("<#readAgents>");
+        expect(body).not.toContain(parentWebId);
+      }
+    }
+  });
+});

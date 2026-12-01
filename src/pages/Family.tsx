@@ -230,6 +230,9 @@ export default function Family() {
           Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
         </p>
         <p className="text-sm text-stone-500">Hanya parent yang dapat memutus tautan ini.</p>
+        <p className="text-sm text-stone-500">
+          Parent Anda dapat melihat suka, komentar, dan chat Anda.
+        </p>
       </div>
     );
   }

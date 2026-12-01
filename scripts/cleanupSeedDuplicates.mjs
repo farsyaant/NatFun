@@ -4,6 +4,9 @@
  * tertinggal setelah migrasi ke id deterministik — index dibersihkan dan
  * file observasi/foto orphan dihapus dari Pod (best effort).
  * Usage: source .env.seed && node scripts/cleanupSeedDuplicates.mjs
+ *
+ * Skrip ini tidak menyentuh ACL peran (parents/, parent-requests/,
+ * child-links/) — lihat catatan di scripts/seedOfficialPod.mjs.
  */
 import { readFile } from "node:fs/promises";
 import { Session } from "@inrupt/solid-client-authn-node";

@@ -17,7 +17,7 @@ const base = (u: string) => u.split("#")[0];
 
 export interface DirectMessage {
   id: string;
-  source: "inbox" | "sent";
+  source?: "inbox" | "sent";
   from: string;
   to: string;
   content: string;
@@ -45,9 +45,12 @@ function extractAttachment(raw: unknown): string | undefined {
   return undefined;
 }
 
-async function readMessagesFrom(
+/** Parser bersama: daftar DirectMessage dari satu container (inbox ATAU
+ *  sent). Diekspor agar dipakai ulang oleh src/lib/monitoring.ts (LANGKAH 7)
+ *  tanpa menduplikasi logika parsing — jangan duplikasi ini di tempat lain. */
+export async function readMessageContainer(
   containerUrl: string,
-  source: "inbox" | "sent",
+  source?: "inbox" | "sent",
 ): Promise<DirectMessage[]> {
   const urls = await listContainer(containerUrl).catch(() => [] as string[]);
   const rows = await mapLimit(urls, 6, async (url) => ({
@@ -59,7 +62,7 @@ async function readMessagesFrom(
     if (!doc) continue;
     out.push({
       id: url,
-      source,
+      ...(source ? { source } : {}),
       from: String(doc["as:attributedTo"] ?? doc["attributedTo"] ?? ""),
       to: String(doc["as:to"] ?? doc["to"] ?? ""),
       content: String(doc["as:content"] ?? doc["content"] ?? ""),
@@ -71,18 +74,38 @@ async function readMessagesFrom(
   return out;
 }
 
+export interface SendMessageDeps {
+  checkEligibility: (
+    webId: string,
+    officialRoot: string,
+  ) => Promise<{ eligible: boolean; reason?: string }>;
+  areMutual: (
+    senderPaths: UserPodPaths,
+    senderWebId: string,
+    recipientWebId: string,
+  ) => Promise<boolean>;
+}
+
+const defaultSendDeps: SendMessageDeps = {
+  checkEligibility: checkSocialEligibility,
+  areMutual,
+};
+
 /** FR-DM-01/02/06: kirim DM hanya jika pengirim berhak chat (Parent / linkedChild),
  *  target eligible (Parent / linkedChild), dan kedua pihak saling mutual. */
-export async function sendMessage({
-  actor,
-  senderWebId,
-  senderPaths,
-  recipientWebId,
-  recipientStorage,
-  officialRoot,
-  content,
-  attachmentUrl,
-}: SendMessageParams): Promise<void> {
+export async function sendMessage(
+  {
+    actor,
+    senderWebId,
+    senderPaths,
+    recipientWebId,
+    recipientStorage,
+    officialRoot,
+    content,
+    attachmentUrl,
+  }: SendMessageParams,
+  deps: SendMessageDeps = defaultSendDeps,
+): Promise<void> {
   assertCan(actor, "chat");
   if (base(senderWebId) === base(recipientWebId)) {
     throw new Error("Tidak bisa mengirim pesan ke diri sendiri.");
@@ -91,11 +114,11 @@ export async function sendMessage({
   if (!trimmed) {
     throw new Error("Pesan tidak boleh kosong.");
   }
-  const { eligible, reason } = await checkSocialEligibility(recipientWebId, officialRoot);
+  const { eligible, reason } = await deps.checkEligibility(recipientWebId, officialRoot);
   if (!eligible) {
     throw new Error(`Tidak bisa mengirim pesan: ${reason}`);
   }
-  if (!(await areMutual(senderPaths, senderWebId, recipientWebId))) {
+  if (!(await deps.areMutual(senderPaths, senderWebId, recipientWebId))) {
     throw new Error("Hanya pengguna yang saling mutual yang dapat saling mengirim pesan.");
   }
 
@@ -116,7 +139,7 @@ export async function sendMessage({
 
 /** FR-DM-04: baca inbox; penerima memfilter mutual di level UI. */
 export async function readInbox(myStorage: string): Promise<DirectMessage[]> {
-  return readMessagesFrom(`${myStorage}natfun/inbox/`, "inbox");
+  return readMessageContainer(`${myStorage}natfun/inbox/`, "inbox");
 }
 
 /** FR-DM-05: hapus pesan di inbox sendiri. */
@@ -126,7 +149,7 @@ export async function deleteMessage(messageUrl: string): Promise<void> {
 
 /** Baca sent copy (untuk tampilan percakapan dua arah). */
 export async function readSent(paths: UserPodPaths): Promise<DirectMessage[]> {
-  return readMessagesFrom(paths.sent, "sent");
+  return readMessageContainer(paths.sent, "sent");
 }
 
 export { jsonLdContext };
