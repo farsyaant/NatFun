@@ -12,6 +12,8 @@ import Messages from "@/pages/Messages";
 import Family from "@/pages/Family";
 import AdminQueue from "@/pages/AdminQueue";
 import Profile from "@/pages/Profile";
+import ParentApplication from "@/pages/ParentApplication";
+import AdminParentRequests from "@/pages/AdminParentRequests";
 
 function Gate({
   children,
@@ -47,6 +49,22 @@ export default function App() {
             <Route path="/family" element={<Gate action="family"><Family /></Gate>} />
             <Route path="/admin" element={<Gate action="moderate"><AdminQueue /></Gate>} />
             <Route path="/profile" element={<Gate action="profile"><Profile /></Gate>} />
+            <Route
+              path="/apply-parent"
+              element={
+                <Gate action="requestParent">
+                  <ParentApplication />
+                </Gate>
+              }
+            />
+            <Route
+              path="/admin/parents"
+              element={
+                <Gate action="moderate">
+                  <AdminParentRequests />
+                </Gate>
+              }
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -2,6 +2,7 @@ import { appConfig } from "@/config/appConfig";
 import { fetchProfile, storageRootOf, type ProfileInfo } from "@/lib/profile";
 import { initUserPod, initOfficialPod, natfunRoot, findStorageOf, userPodPaths } from "@/lib/podInit";
 import { listContainer, readJson } from "@/lib/ldp";
+import { cleanupOwnApplication } from "@/lib/parentApplication";
 import type { CatalogIndex } from "@/lib/vocab";
 
 export type Role = "Child" | "Parent" | "Admin";
@@ -137,10 +138,19 @@ export async function loadAppState(webId: string): Promise<AppState> {
   console.info(`[NatFun] Login: ${webId} — peran: ${role} — storage: ${storage}`);
   let isNewPod = false;
 
+  const podPaths = userPodPaths(storage);
+
   if (role === "Admin") {
     isNewPod = await initOfficialPod(webId, storage);
   } else {
-    isNewPod = await initUserPod(webId, storage);
+    isNewPod = await initUserPod(webId, storage, parentWebId);
+    // LANGKAH 4: bersihkan KTP + application.jsonld sendiri bila sudah
+    // diputuskan (approved/rejected) — fire-and-forget: pelamar yang baru
+    // disetujui jadi Parent tidak akan membuka halaman pengajuan lagi untuk
+    // memicu pembersihan ini secara eksplisit.
+    if (officialRoot) {
+      void cleanupOwnApplication(webId, podPaths, officialRoot).catch(() => {});
+    }
   }
 
   const catalog = officialRoot ? await loadCatalog(officialRoot) : emptyCatalog();
@@ -149,7 +159,7 @@ export async function loadAppState(webId: string): Promise<AppState> {
     profile,
     role,
     storage,
-    podPaths: userPodPaths(storage),
+    podPaths,
     officialRoot,
     parentWebId,
     catalog,

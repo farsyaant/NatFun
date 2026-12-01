@@ -1,6 +1,7 @@
 import { fetch } from "@/lib/auth";
 import { ensureContainer, applyAcl } from "@/lib/acl";
 import { storageRootOf } from "@/lib/profile";
+import { adminAgentWebId } from "@/lib/identity";
 
 /**
  * Container layout user (Appendix A.2), dipasang pada first login (FR-AUTH-07).
@@ -23,6 +24,7 @@ export interface UserPodPaths {
   inbox: string;
   sent: string;
   familyAcceptances: string;
+  ktp: string;
 }
 
 export function userPodPaths(storage: string): UserPodPaths {
@@ -39,6 +41,7 @@ export function userPodPaths(storage: string): UserPodPaths {
     inbox: `${r}inbox/`,
     sent: `${r}messages/sent/`,
     familyAcceptances: `${r}family/acceptances/`,
+    ktp: `${r}ktp/`,
   };
 }
 
@@ -49,8 +52,17 @@ export async function natfunRootExists(storage: string): Promise<boolean> {
 
 /** FR-AUTH-07: buat struktur + ACL Pod user. Mengembalikan true bila dibuat baru.
  *  Toleran: kegagalan satu container/ACL dicatat sebagai warning, tidak menggagalkan login
- *  (FR-AUTH-08 / FR-ACL-03: fitur tulis terkait akan menampilkan error saat dipakai). */
-export async function initUserPod(webId: string, storage: string): Promise<boolean> {
+ *  (FR-AUTH-08 / FR-ACL-03: fitur tulis terkait akan menampilkan error saat dipakai).
+ *
+ *  ACL dibangun ulang DETERMINISTIK dari state (role/parentWebId) setiap login,
+ *  bukan dibaca lalu di-patch — jadi pemberian maupun pencabutan akses parent ke
+ *  inbox/sent anak bersifat idempotent: `parentWebId` ada → ikut acl:agent Read;
+ *  null/undefined (link dicabut) → tidak ikut sama sekali pada login berikutnya. */
+export async function initUserPod(
+  webId: string,
+  storage: string,
+  parentWebId?: string | null,
+): Promise<boolean> {
   const existed = await natfunRootExists(storage).catch(() => false);
   const p = userPodPaths(storage);
   // Owner = WebID LENGKAP (dengan fragment #me) — WAC mencocokkan URI eksak;
@@ -68,6 +80,7 @@ export async function initUserPod(webId: string, storage: string): Promise<boole
     p.inbox,
     p.sent,
     p.familyAcceptances,
+    p.ktp,
   ]) {
     await ensureContainer(c).catch((e) => {
       failures.push(`container ${c}: ${e instanceof Error ? e.message : e}`);
@@ -86,12 +99,38 @@ export async function initUserPod(webId: string, storage: string): Promise<boole
     // SOC-03: follow list harus terbaca pengguna lain agar mutual bisa dihitung
     // (FR-SOC-03: "compute this at display time by reading both lists")
     [p.social, { read: "auth", writeOwner: true, defaultForNew: true }],
-    // inbox: owner read/control, authenticated APPEND only (tanpa read!)
-    [p.inbox, { append: "auth", writeOwner: true, defaultForNew: true }],
-    // sent: owner only
-    [p.sent, { writeOwner: true, defaultForNew: true }],
+    // inbox: owner read/control, authenticated APPEND only (tanpa read!).
+    // Parent yang tertaut (jika ada) diberi Read khusus agar bisa memantau chat anak.
+    [
+      p.inbox,
+      {
+        append: "auth",
+        writeOwner: true,
+        defaultForNew: true,
+        readAgents: parentWebId ? [parentWebId] : [],
+      },
+    ],
+    // sent: owner only, + Read khusus parent yang tertaut (lihat inbox di atas)
+    [
+      p.sent,
+      {
+        writeOwner: true,
+        defaultForNew: true,
+        readAgents: parentWebId ? [parentWebId] : [],
+      },
+    ],
     // family acceptances: authenticated read, owner full
     [p.familyAcceptances, { read: "auth", writeOwner: true, defaultForNew: true }],
+    // ktp/: TANPA authenticated read — foto KTP hanya boleh dilihat pemilik
+    // + Admin (verifikasi pengajuan Parent), bukan siapa pun yang login.
+    [
+      p.ktp,
+      {
+        writeOwner: true,
+        defaultForNew: true,
+        readAgents: [adminAgentWebId()],
+      },
+    ],
   ];
 
   for (const [url, spec] of tasks) {
@@ -122,6 +161,8 @@ export async function initOfficialPod(adminWebId: string, storage: string): Prom
     "decisions/",
     "reports/",
     "child-links/",
+    "parents/",
+    "parent-requests/",
   ];
   for (const d of dirs) {
     await ensureContainer(`${r}${d}`).catch((e) => {
@@ -138,6 +179,13 @@ export async function initOfficialPod(adminWebId: string, storage: string): Prom
     [`${r}decisions/`, { read: "auth", writeOwner: true, defaultForNew: true }],
     [`${r}reports/`, { append: "auth", writeOwner: true, defaultForNew: true }],
     [`${r}child-links/`, { read: "auth", append: "auth", writeOwner: true, defaultForNew: true }],
+    // parents/: status pengajuan Parent (approved/rejected) — hanya Admin menulis,
+    // authenticated read agar resolveRole bisa membaca status "approved".
+    [`${r}parents/`, { read: "auth", writeOwner: true, defaultForNew: true }],
+    // parent-requests/: pengajuan Parent (termasuk referensi KTP) — pola sama
+    // dengan submissions/: siapa pun yang login bisa APPEND pengajuan baru,
+    // tanpa read auth (hanya Admin yang boleh membaca isi pengajuan).
+    [`${r}parent-requests/`, { append: "auth", writeOwner: true, defaultForNew: true }],
   ];
   for (const [url, spec] of tasks) {
     // WebID lengkap dengan fragment — lihat catatan di initUserPod

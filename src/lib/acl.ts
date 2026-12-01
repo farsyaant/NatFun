@@ -12,6 +12,7 @@ export interface AclSpec {
   append?: "auth" | false;
   writeOwner?: boolean; // owner full control (write+control)
   defaultForNew?: boolean; // untuk container
+  readAgents?: string[]; // WebID lengkap (dengan fragment) yang diberi akses Read khusus
 }
 
 function aclUrlFor(resourceUrl: string): string {
@@ -51,6 +52,18 @@ function turtle(webId: string, spec: AclSpec, resource: string): string {
     if (spec.defaultForNew) {
       parts.push(
         `<#appendDefault> a acl:Authorization;\n  ${auth};\n  acl:default <${resource}>;\n  acl:mode acl:Append.`,
+      );
+    }
+  }
+
+  if (spec.readAgents && spec.readAgents.length > 0) {
+    const agents = spec.readAgents.map((a) => `<${a}>`).join(", ");
+    parts.push(
+      `<#readAgents> a acl:Authorization;\n  acl:agent ${agents};\n  acl:accessTo <${resource}>;\n  acl:mode acl:Read.`,
+    );
+    if (spec.defaultForNew) {
+      parts.push(
+        `<#readAgentsDefault> a acl:Authorization;\n  acl:agent ${agents};\n  acl:default <${resource}>;\n  acl:mode acl:Read.`,
       );
     }
   }

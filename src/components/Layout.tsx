@@ -12,6 +12,8 @@ const navItems: { to: string; label: string; action: Action }[] = [
   { to: "/family", label: "Keluarga", action: "family" },
   { to: "/admin", label: "Moderasi", action: "moderate" },
   { to: "/profile", label: "Profil", action: "profile" },
+  { to: "/apply-parent", label: "Jadi Parent", action: "requestParent" },
+  { to: "/admin/parents", label: "Pengajuan Parent", action: "moderate" },
 ];
 
 export default function Layout() {
