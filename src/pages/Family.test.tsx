@@ -102,6 +102,8 @@ describe("Family — Child", () => {
     render(<Family />);
     await waitFor(() => expect(screen.getByText(/Terhubung dengan/)).toBeInTheDocument());
     expect(screen.getByText(/Hanya parent yang dapat memutus/i)).toBeInTheDocument();
+    // LANGKAH 7: transparansi — child tertaut diberi tahu parent bisa memantau
+    expect(screen.getByText(/dapat melihat suka, komentar, dan chat/i)).toBeInTheDocument();
   });
 
   it("kirim permintaan sukses → pesan konfirmasi", async () => {

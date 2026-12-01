@@ -14,6 +14,7 @@ import AdminQueue from "@/pages/AdminQueue";
 import Profile from "@/pages/Profile";
 import ParentApplication from "@/pages/ParentApplication";
 import AdminParentRequests from "@/pages/AdminParentRequests";
+import Monitor from "@/pages/Monitor";
 
 function Gate({
   children,
@@ -62,6 +63,14 @@ export default function App() {
               element={
                 <Gate action="moderate">
                   <AdminParentRequests />
+                </Gate>
+              }
+            />
+            <Route
+              path="/monitor"
+              element={
+                <Gate action="monitorChildren">
+                  <Monitor />
                 </Gate>
               }
             />

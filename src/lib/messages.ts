@@ -36,10 +36,11 @@ export async function sendMessage(
   }
 }
 
-/** FR-DM-04: baca inbox; penerima memfilter mutual di level UI. */
-export async function readInbox(myStorage: string): Promise<DirectMessage[]> {
-  const inboxUrl = `${myStorage}natfun/inbox/`;
-  const urls = await listContainer(inboxUrl).catch(() => [] as string[]);
+/** Parser bersama: daftar DirectMessage dari satu container (inbox ATAU
+ *  sent). Diekspor agar dipakai ulang oleh src/lib/monitoring.ts (LANGKAH 7)
+ *  tanpa menduplikasi logika parsing — jangan duplikasi ini di tempat lain. */
+export async function readMessageContainer(containerUrl: string): Promise<DirectMessage[]> {
+  const urls = await listContainer(containerUrl).catch(() => [] as string[]);
   const out: DirectMessage[] = [];
   for (const url of urls) {
     const doc = await readJson<Record<string, unknown>>(url);
@@ -55,6 +56,11 @@ export async function readInbox(myStorage: string): Promise<DirectMessage[]> {
   }
   out.sort((a, b) => a.published.localeCompare(b.published));
   return out;
+}
+
+/** FR-DM-04: baca inbox; penerima memfilter mutual di level UI. */
+export async function readInbox(myStorage: string): Promise<DirectMessage[]> {
+  return readMessageContainer(`${myStorage}natfun/inbox/`);
 }
 
 /** FR-DM-05: hapus pesan di inbox sendiri. */
@@ -64,22 +70,7 @@ export async function deleteMessage(messageUrl: string): Promise<void> {
 
 /** Baca sent copy (untuk tampilan percakapan dua arah). */
 export async function readSent(paths: UserPodPaths): Promise<DirectMessage[]> {
-  const urls = await listContainer(paths.sent).catch(() => [] as string[]);
-  const out: DirectMessage[] = [];
-  for (const url of urls) {
-    const doc = await readJson<Record<string, unknown>>(url);
-    if (!doc) continue;
-    out.push({
-      id: url,
-      from: String(doc["as:attributedTo"] ?? doc["attributedTo"] ?? ""),
-      to: String(doc["as:to"] ?? doc["to"] ?? ""),
-      content: String(doc["as:content"] ?? doc["content"] ?? ""),
-      attachment: doc["as:attachment"] as string | undefined,
-      published: String(doc["as:published"] ?? doc["published"] ?? ""),
-    });
-  }
-  out.sort((a, b) => a.published.localeCompare(b.published));
-  return out;
+  return readMessageContainer(paths.sent);
 }
 
 export { jsonLdContext };
