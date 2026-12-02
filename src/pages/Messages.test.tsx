@@ -229,7 +229,9 @@ describe("Messages — alur mutual, linkedChild, share & hapus", () => {
   });
 
   it("FR-DM-05: pesan inbox menampilkan tombol Hapus dan memanggil deleteMessage", async () => {
-    renderMessages();
+    const { container } = renderMessages();
+    expect(container.querySelector("[data-biome='default']")).toBeInTheDocument();
+    expect(container.querySelector("[data-scene='default']")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /Bob/ }));
     const delBtn = await screen.findByRole("button", { name: /Hapus pesan/i });
     await userEvent.click(delBtn);

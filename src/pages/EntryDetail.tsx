@@ -20,9 +20,11 @@ import { appConfig, licenses, statusLabels } from "@/config/appConfig";
 import StatusBadge from "@/components/StatusBadge";
 import KingdomBadge from "@/components/KingdomBadge";
 import BiomeBackdrop from "@/components/BiomeBackdrop";
+import { HabitatBannerArt, HabitatIcon } from "@/components/biome/HabitatArt";
 import PetalBurst from "@/components/PetalBurst";
 import { ChatIcon, HeartIcon, UserIcon } from "@/components/Icons";
 import { BIOME_META, getHabitatProfile, resolveBiome, resolveEntryHabitat } from "@/lib/biomeTheme";
+import { readObsField } from "@/lib/vocab";
 import type { UserPodPaths } from "@/lib/podInit";
 import { can, assertCan } from "@/lib/permissions";
 
@@ -86,11 +88,7 @@ export default function EntryDetail() {
       setLikes(vi.likes);
       setComments(vi.comments);
 
-      const rawCreator = doc["dcterms:creator"];
-      const creatorId =
-        rawCreator && typeof rawCreator === "object"
-          ? String((rawCreator as Record<string, unknown>)["@id"] ?? "")
-          : String(rawCreator ?? "");
+      const creatorId = readObsField(doc, "dcterms:creator");
       if (state.profile.webId.split("#")[0] === creatorId.split("#")[0] && vi.staleRefs.length > 0) {
         void deleteStaleRefs(vi.staleRefs);
       }
@@ -238,34 +236,35 @@ export default function EntryDetail() {
     );
   }
 
-  const val = (k: string): string => {
-    let v: unknown = obs[k];
-    if (Array.isArray(v)) v = v[0];
-    if (v && typeof v === "object") {
-      const o = v as Record<string, unknown>;
-      return String(o["@id"] ?? "");
-    }
-    return String(v ?? "");
-  };
+  const catalogEntry = state?.catalog.items.find((e) => e.id === entryId);
+  const val = (k: string): string => readObsField(obs, k);
 
-  const kingdomVal = val("dwc:kingdom");
+  const localNameVal = val("dwc:vernacularName") || catalogEntry?.localName || "";
+  const scientificNameVal = val("dwc:scientificName") || catalogEntry?.scientificName || "";
+  const kingdomVal = val("dwc:kingdom") || catalogEntry?.kingdom || "";
+  const classVal = val("dwc:class") || catalogEntry?.taxonClass || "";
+  const familyVal = val("dwc:family") || catalogEntry?.family || "";
+  const provinceVal = val("natfun:province") || catalogEntry?.province || "";
+  const fallbackHabitat = catalogEntry && catalogEntry.localName === localNameVal ? catalogEntry.habitat : "";
   const habitatInfo = resolveEntryHabitat({
-    habitat: val("natfun:habitat"),
-    localName: val("dwc:vernacularName"),
-    scientificName: val("dwc:scientificName"),
+    habitat: val("natfun:habitat") || fallbackHabitat,
+    localName: localNameVal,
+    scientificName: scientificNameVal,
     kingdom: kingdomVal,
-    taxonClass: val("dwc:class"),
-    family: val("dwc:family"),
-    province: val("natfun:province"),
+    taxonClass: classVal,
+    family: familyVal,
+    province: provinceVal,
+    source: catalogEntry?.source,
   });
   const habitatVal = habitatInfo.habitat;
   const entryBiome = resolveBiome(kingdomVal, habitatVal);
   const biomeMeta = BIOME_META[entryBiome];
   const habitatProfile = getHabitatProfile(habitatVal);
   const entryAnimCls = kingdomVal === "Plantae" ? "nf-flora-enter" : "nf-fauna-enter";
-  const statusCode = val("natfun:conservationStatus");
+  const statusCode = val("natfun:conservationStatus") || catalogEntry?.conservationStatus || "";
   const licenseId = licenses.find((l) => l.url === val("dcterms:license"))?.id ?? val("dcterms:license");
-  const img = val("schema:image") ? new URL(val("schema:image"), obsUrl!).toString() : "";
+  const rawImg = val("schema:image") || val("schema:thumbnailUrl");
+  const img = rawImg ? new URL(rawImg, obsUrl!).toString() : "";
   const creatorId = val("dcterms:creator");
   const isMyEntry = !!obsUrl && state?.profile.webId.split("#")[0] === creatorId.split("#")[0];
   const ownerHost = (() => {
@@ -287,10 +286,26 @@ export default function EntryDetail() {
         </Link>
 
         <article className={`${entryAnimCls} mt-2 overflow-hidden rounded-2xl border ${biomeMeta.panelClass}`}>
+          <div
+            data-testid="habitat-atmosphere-banner"
+            className={`flex items-center justify-between gap-3 border-b px-5 py-3 sm:px-6 ${biomeMeta.headerBandClass}`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${biomeMeta.badgeClass}`}>
+                <HabitatIcon biome={entryBiome} className="h-4.5 w-4.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold leading-tight">{biomeMeta.label}</p>
+                <p className="truncate text-xs opacity-90">{biomeMeta.subtitle}</p>
+              </div>
+            </div>
+            <HabitatBannerArt biome={entryBiome} className="hidden h-11 w-32 shrink-0 sm:block" />
+          </div>
+
           {img && (
             <AuthImage
               src={img}
-              alt={val("dwc:vernacularName")}
+              alt={localNameVal}
               className="max-h-[440px] w-full border-b border-border bg-surface-subtle object-contain"
             />
           )}
@@ -299,15 +314,16 @@ export default function EntryDetail() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                  {val("dwc:vernacularName")}
+                  {localNameVal}
                 </h1>
-                <p className="mt-0.5 italic text-ink-muted">{val("dwc:scientificName")}</p>
+                <p className="mt-0.5 italic text-ink-muted">{scientificNameVal}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
                 >
-                  {biomeMeta.label}
+                  <HabitatIcon biome={entryBiome} />
+                  <span>{habitatVal}</span>
                 </span>
                 <KingdomBadge kingdom={kingdomVal} />
                 <div className="inline-flex items-center gap-1.5">
@@ -321,17 +337,18 @@ export default function EntryDetail() {
 
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
               <Row k="Kingdom" v={kingdomVal} />
-              <Row k="Kelas" v={val("dwc:class")} />
-              <Row k="Famili" v={val("dwc:family")} />
-              <Row k="Provinsi" v={val("natfun:province")} />
+              <Row k="Kelas" v={classVal} />
+              <Row k="Famili" v={familyVal} />
+              <Row k="Provinsi" v={provinceVal} />
               <Row
                 k="Habitat"
                 v={
                   <span className="inline-flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
                     >
-                      {habitatVal}
+                      <HabitatIcon biome={entryBiome} className="h-3 w-3" />
+                      <span>{habitatVal}</span>
                     </span>
                     {habitatInfo.inferred && (
                       <span className="text-xs text-ink-subtle">(diperkirakan)</span>
@@ -408,7 +425,7 @@ export default function EntryDetail() {
                     type="button"
                     onClick={() =>
                       navigate("/messages", {
-                        state: { shareUrl: obsUrl, shareLabel: val("dwc:vernacularName") },
+                        state: { shareUrl: obsUrl, shareLabel: localNameVal },
                       })
                     }
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition-all hover:bg-surface-subtle active:scale-95"
@@ -492,9 +509,10 @@ export default function EntryDetail() {
               {habitatProfile.features.map((feat) => (
                 <li
                   key={feat}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${biomeMeta.tagClass}`}
                 >
-                  {feat}
+                  <HabitatIcon biome={entryBiome} className="h-3 w-3" />
+                  <span>{feat}</span>
                 </li>
               ))}
             </ul>

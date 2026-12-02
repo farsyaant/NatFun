@@ -89,6 +89,29 @@ export interface CatalogEntry {
   endemic?: boolean;
 }
 
+const PREFIX_MAP: Record<string, string> = {
+  as: ns.as,
+  schema: ns.schema,
+  dwc: ns.dwc,
+  dcterms: ns.dcterms,
+  natfun: ns.natfun,
+};
+
+/** Membaca field JSON-LD baik dalam bentuk CURIE (`natfun:habitat`) maupun URI penuh (`https://.../ns#habitat`). */
+export function readObsField(doc: Record<string, unknown>, curieKey: string): string {
+  const idx = curieKey.indexOf(":");
+  const expandedKey = idx > 0 && PREFIX_MAP[curieKey.slice(0, idx)]
+    ? `${PREFIX_MAP[curieKey.slice(0, idx)]}${curieKey.slice(idx + 1)}`
+    : null;
+  let raw: unknown = doc[curieKey];
+  if (raw === undefined && expandedKey) raw = doc[expandedKey];
+  if (Array.isArray(raw)) raw = raw[0];
+  if (raw && typeof raw === "object") {
+    return String((raw as Record<string, unknown>)["@id"] ?? "");
+  }
+  return String(raw ?? "");
+}
+
 export interface CatalogIndex {
   "@context": Record<string, string>;
   "@type": "Collection";

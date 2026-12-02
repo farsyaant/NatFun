@@ -19,7 +19,9 @@ export interface BiomeMeta {
   subtitle: string;
   badgeClass: string;
   cardClass: string;
+  headerBandClass: string;
   panelClass: string;
+  tagClass: string;
   accentTextClass: string;
   buttonClass: string;
 }
@@ -42,6 +44,7 @@ export interface SpeciesHabitatInput {
   taxonClass?: string | null;
   family?: string | null;
   province?: string | null;
+  source?: "official" | "community" | string | null;
 }
 
 export interface HabitatResolution {
@@ -74,96 +77,127 @@ const HABITAT_SYNONYMS: ReadonlyArray<[RegExp, HabitatName]> = [
   [/hutan hujan|rimba|rainforest|dataran rendah/, "Hutan Hujan Tropis"],
 ];
 
+/** Koreksi metadata katalog resmi lama sebelum Pod di-seed ulang dengan seed-data.json terbaru. */
+const OFFICIAL_SEED_HABITAT_FIXES: ReadonlyArray<{
+  match: RegExp;
+  staleHabitat: HabitatName;
+  corrected: HabitatName;
+}> = [
+  { match: /leucopsar rothschildi|jalak bali/i, staleHabitat: "Mangrove", corrected: "Sabana" },
+  { match: /coelogyne pandurata|anggrek hitam kalimantan/i, staleHabitat: "Mangrove", corrected: "Hutan Hujan Tropis" },
+  { match: /nepenthes sumatrana|kantong semar sumatera/i, staleHabitat: "Rawa dan Air Tawar", corrected: "Hutan Hujan Tropis" },
+];
+
 export const BIOME_META: Record<BiomeKey, BiomeMeta> = {
   default: {
     label: "Nusantara Pesisir",
     subtitle: "Jelajahi ragam flora dan fauna dari Sabang sampai Merauke.",
     badgeClass: "border-coastal-500/50 bg-coastal-100 text-coastal-800",
     cardClass: "border-border bg-surface group-hover:border-coastal-500",
+    headerBandClass: "border-border bg-coastal-50 text-coastal-800",
     panelClass: "border-border bg-surface",
+    tagClass: "border-coastal-500/40 bg-coastal-50 text-coastal-800",
     accentTextClass: "text-coastal-700",
     buttonClass: "bg-coastal-600 text-white hover:bg-coastal-700",
   },
   forest: {
     label: "Rimba Nusantara",
     subtitle: "Nuansa rimba tropis teduh untuk menjelajahi spesies darat Nusantara.",
-    badgeClass: "border-[#8cc8a2] bg-[#d9f0e1] text-[#14472c]",
-    cardClass: "border-[#9fd4b1] bg-[#f5fbf7] group-hover:border-[#275d42]",
-    panelClass: "border-[#9fd4b1] bg-[#f5fbf7]",
-    accentTextClass: "text-[#1d5438]",
-    buttonClass: "bg-[#275d42] text-white hover:bg-[#1d4933]",
+    badgeClass: "border-[#63b382] bg-[#d6f0df] text-[#124227]",
+    cardClass: "border-[#7ec498] bg-[#eff8f2] group-hover:border-[#1f5c3a]",
+    headerBandClass: "border-[#8ecba5] bg-[#dcefe2] text-[#124227]",
+    panelClass: "border-[#7ec498] bg-[#f3faf5]",
+    tagClass: "border-[#7ec498] bg-[#e1f4e7] text-[#14472b]",
+    accentTextClass: "text-[#1b5234]",
+    buttonClass: "bg-[#22593b] text-white hover:bg-[#19462d]",
   },
   rainforest: {
     label: "Hutan Hujan Tropis",
-    subtitle: "Kanopi zamrud lembap tempat beragam flora dan fauna hujan tropis hidup.",
-    badgeClass: "border-[#7ec498] bg-[#d9f0e1] text-[#14472c]",
-    cardClass: "border-[#9fd4b1] bg-[#f5fbf7] group-hover:border-[#275d42]",
-    panelClass: "border-[#9fd4b1] bg-[#f5fbf7]",
-    accentTextClass: "text-[#1d5438]",
-    buttonClass: "bg-[#275d42] text-white hover:bg-[#1d4933]",
+    subtitle: "Kanopi zamrud lembap rumah bagi beragam flora dan fauna hujan tropis.",
+    badgeClass: "border-[#54a874] bg-[#d2eedb] text-[#103f24]",
+    cardClass: "border-[#74bd90] bg-[#eef8f1] group-hover:border-[#1c5936]",
+    headerBandClass: "border-[#7dc497] bg-[#d6eedf] text-[#103f24]",
+    panelClass: "border-[#74bd90] bg-[#f2faf4]",
+    tagClass: "border-[#7ec497] bg-[#ddf3e5] text-[#124528]",
+    accentTextClass: "text-[#195032]",
+    buttonClass: "bg-[#1f5939] text-white hover:bg-[#16442b]",
   },
   montane: {
     label: "Hutan Montane",
     subtitle: "Lereng pegunungan tinggi berkabut dengan vegetasi khas dan satwa tangguh.",
-    badgeClass: "border-[#93b4ce] bg-[#dfe9f2] text-[#1c384f]",
-    cardClass: "border-[#abc4d6] bg-[#f6f9fc] group-hover:border-[#2f5370]",
-    panelClass: "border-[#abc4d6] bg-[#f6f9fc]",
-    accentTextClass: "text-[#264761]",
-    buttonClass: "bg-[#2f5370] text-white hover:bg-[#234057]",
+    badgeClass: "border-[#7399ba] bg-[#dbe8f4] text-[#18334a]",
+    cardClass: "border-[#88aac9] bg-[#eef4fa] group-hover:border-[#294d6e]",
+    headerBandClass: "border-[#91b1ce] bg-[#dde9f4] text-[#18334a]",
+    panelClass: "border-[#88aac9] bg-[#f3f7fb]",
+    tagClass: "border-[#9ab7d1] bg-[#e3edf6] text-[#1c3952]",
+    accentTextClass: "text-[#224563]",
+    buttonClass: "bg-[#2a4e6e] text-white hover:bg-[#1f3c57]",
   },
   mangrove: {
     label: "Hutan Mangrove",
     subtitle: "Zona pasang surut berakar tunjang yang menopang kehidupan darat dan perairan.",
-    badgeClass: "border-[#7ec0b3] bg-[#d6ede7] text-[#13463d]",
-    cardClass: "border-[#9acbc0] bg-[#f4faf8] group-hover:border-[#1f5d52]",
-    panelClass: "border-[#9acbc0] bg-[#f4faf8]",
-    accentTextClass: "text-[#194e45]",
-    buttonClass: "bg-[#1f5d52] text-white hover:bg-[#164940]",
+    badgeClass: "border-[#5da997] bg-[#d2ece5] text-[#104137]",
+    cardClass: "border-[#7db8a8] bg-[#edf7f4] group-hover:border-[#1c594c]",
+    headerBandClass: "border-[#b59d7e] bg-[#e6ebe4] text-[#1b463b]",
+    panelClass: "border-[#7db8a8] bg-[#f2f9f6]",
+    tagClass: "border-[#c4ab89] bg-[#f4ece0] text-[#523819]",
+    accentTextClass: "text-[#174d41]",
+    buttonClass: "bg-[#1d594c] text-white hover:bg-[#144439]",
   },
   savanna: {
     label: "Sabana Nusantara",
-    subtitle: "Padang terbuka hangat tempat satwa dan tumbuhan tahan kering Nusantara hidup.",
-    badgeClass: "border-[#e3b868] bg-[#fcedcd] text-[#5c3506]",
-    cardClass: "border-[#e5c17d] bg-[#fefaf1] group-hover:border-[#8a4f0a]",
-    panelClass: "border-[#e5c17d] bg-[#fefaf1]",
-    accentTextClass: "text-[#744108]",
-    buttonClass: "bg-[#8a4f0a] text-white hover:bg-[#6e3e07]",
+    subtitle: "Padang terbuka keemasan tempat satwa dan tumbuhan tahan kering Nusantara hidup.",
+    badgeClass: "border-[#d89c3b] bg-[#fce7b8] text-[#573004]",
+    cardClass: "border-[#deb25d] bg-[#fdf6e4] group-hover:border-[#854a06]",
+    headerBandClass: "border-[#dfb460] bg-[#fbeac2] text-[#573004]",
+    panelClass: "border-[#deb25d] bg-[#fef9ec]",
+    tagClass: "border-[#deb25d] bg-[#fdf0ce] text-[#613605]",
+    accentTextClass: "text-[#733f06]",
+    buttonClass: "bg-[#874c08] text-white hover:bg-[#6b3b05]",
   },
   freshwater: {
     label: "Rawa & Air Tawar",
     subtitle: "Sungai, danau, dan rawa gambut yang menghidupi flora serta fauna air tawar.",
-    badgeClass: "border-[#84bdb0] bg-[#d8efe9] text-[#14463b]",
-    cardClass: "border-[#9fc8be] bg-[#f5faf8] group-hover:border-[#215b4f]",
-    panelClass: "border-[#9fc8be] bg-[#f5faf8]",
-    accentTextClass: "text-[#1b4d42]",
-    buttonClass: "bg-[#215b4f] text-white hover:bg-[#18473d]",
+    badgeClass: "border-[#67ab8c] bg-[#d6eee2] text-[#134232]",
+    cardClass: "border-[#84bda1] bg-[#eff8f3] group-hover:border-[#1f5942]",
+    headerBandClass: "border-[#9bc4b1] bg-[#dceddf] text-[#134232]",
+    panelClass: "border-[#84bda1] bg-[#f3faf6]",
+    tagClass: "border-[#d99fb0] bg-[#fcebf0] text-[#751d38]",
+    accentTextClass: "text-[#1b4f3a]",
+    buttonClass: "bg-[#215c45] text-white hover:bg-[#174634]",
   },
   coast: {
     label: "Pesisir & Pantai",
-    subtitle: "Hamparan pasir pantai, angin laut, dan kehidupan zona perbatasan darat-samudra.",
-    badgeClass: "border-[#84c3d3] bg-[#dcf0f5] text-[#134350]",
-    cardClass: "border-[#a2cdd8] bg-[#f5fbfc] group-hover:border-[#145e6e]",
-    panelClass: "border-[#a2cdd8] bg-[#f5fbfc]",
-    accentTextClass: "text-[#12515f]",
-    buttonClass: "bg-[#145e6e] text-white hover:bg-[#0e4956]",
+    subtitle: "Hamparan pasir hangat, angin laut, dan kehidupan zona pertemuan darat-samudra.",
+    badgeClass: "border-[#67aec4] bg-[#d7eff6] text-[#113f4d]",
+    cardClass: "border-[#85c0d3] bg-[#f2f9fb] group-hover:border-[#125a6e]",
+    headerBandClass: "border-[#d8be8e] bg-[#eef5f6] text-[#113f4d]",
+    panelClass: "border-[#85c0d3] bg-[#f5fafb]",
+    tagClass: "border-[#d9be8c] bg-[#fbf1da] text-[#5c3e12]",
+    accentTextClass: "text-[#115061]",
+    buttonClass: "bg-[#135c6e] text-white hover:bg-[#0c4654]",
   },
   reef: {
     label: "Terumbu Karang & Laut",
-    subtitle: "Perairan tropis jernih dengan terumbu karang warna-warni dan penghuni laut.",
-    badgeClass: "border-[#6fbfd1] bg-[#d4eff4] text-[#0d424f]",
-    cardClass: "border-[#8ecad8] bg-[#f2fafc] group-hover:border-[#0e5a6b]",
-    panelClass: "border-[#8ecad8] bg-[#f2fafc]",
-    accentTextClass: "text-[#0d4d5c]",
-    buttonClass: "bg-[#0e5a6b] text-white hover:bg-[#094553]",
+    subtitle: "Perairan tropis biru jernih dengan terumbu karang hidup dan satwa samudra.",
+    badgeClass: "border-[#4ab0c7] bg-[#cbeefa] text-[#093c4a]",
+    cardClass: "border-[#66bed3] bg-[#eaf7fc] group-hover:border-[#0a5469]",
+    headerBandClass: "border-[#6ac1d6] bg-[#cfeff8] text-[#093c4a]",
+    panelClass: "border-[#66bed3] bg-[#eff9fc]",
+    tagClass: "border-[#e5a299] bg-[#fde9e5] text-[#782218]",
+    accentTextClass: "text-[#0b4b5c]",
+    buttonClass: "bg-[#0c5669] text-white hover:bg-[#084252]",
   },
   coastal: {
     label: "Pesisir & Terumbu",
     subtitle: "Nuansa laut jernih dan pantai tropis untuk spesies pesisir dan perairan.",
-    badgeClass: "border-[#6fbfd1] bg-[#d4eff4] text-[#0d424f]",
-    cardClass: "border-[#8ecad8] bg-[#f2fafc] group-hover:border-[#0e5a6b]",
-    panelClass: "border-[#8ecad8] bg-[#f2fafc]",
-    accentTextClass: "text-[#0d4d5c]",
-    buttonClass: "bg-[#0e5a6b] text-white hover:bg-[#094553]",
+    badgeClass: "border-[#4ab0c7] bg-[#cbeefa] text-[#093c4a]",
+    cardClass: "border-[#66bed3] bg-[#eaf7fc] group-hover:border-[#0a5469]",
+    headerBandClass: "border-[#6ac1d6] bg-[#cfeff8] text-[#093c4a]",
+    panelClass: "border-[#66bed3] bg-[#eff9fc]",
+    tagClass: "border-[#e5a299] bg-[#fde9e5] text-[#782218]",
+    accentTextClass: "text-[#0b4b5c]",
+    buttonClass: "bg-[#0c5669] text-white hover:bg-[#084252]",
   },
 };
 
@@ -226,7 +260,7 @@ export const HABITAT_PROFILES: Record<HabitatName, HabitatProfile> = {
       "Ekosistem perairan darat seperti rawa gambut Kalimantan dan sungai Sumatera yang menjadi rumah spesies air tawar unik.",
     floraRole: "Tahan genangan berkepanjangan dengan batang tahan lapuk atau perangkap nutrien tambahan.",
     faunaRole: "Berenang, berburu, dan bersarang di tepian sungai berarus tenang serta perairan bervegetasi rapat.",
-    features: ["Air tawar tenang & gambut", "Tepian gelagah & akar air", "Pasang surut banjir musiman"],
+    features: ["Air tawar tenang & gambut", "Tepian gelagah & teratai", "Fluktuasi banjir musiman"],
   },
   "Pesisir dan Pantai": {
     habitat: "Pesisir dan Pantai",
@@ -325,6 +359,14 @@ export function inferReasonableHabitat(species: SpeciesHabitatInput): { habitat:
 export function resolveEntryHabitat(species: SpeciesHabitatInput): HabitatResolution {
   const canonical = normalizeHabitatName(species.habitat);
   if (canonical) {
+    if (species.source === "official") {
+      const identity = `${species.localName ?? ""} ${species.scientificName ?? ""}`;
+      for (const rule of OFFICIAL_SEED_HABITAT_FIXES) {
+        if (canonical === rule.staleHabitat && rule.match.test(identity)) {
+          return { habitat: rule.corrected, inferred: false, reason: null };
+        }
+      }
+    }
     return { habitat: canonical, inferred: false, reason: null };
   }
   const inferred = inferReasonableHabitat(species);

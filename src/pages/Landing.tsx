@@ -4,6 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { appConfig } from "@/config/appConfig";
 import { BrandMark } from "@/components/Icons";
 import BiomeBackdrop from "@/components/BiomeBackdrop";
+import { HabitatCardMotif, HabitatIcon } from "@/components/biome/HabitatArt";
 import KingdomBadge from "@/components/KingdomBadge";
 import StatusBadge from "@/components/StatusBadge";
 import { BIOME_META, resolveBiome, type BiomeKey } from "@/lib/biomeTheme";
@@ -226,19 +227,21 @@ export default function Landing() {
                           loading="eager"
                         />
                       </div>
-                      <div className="space-y-1.5 p-3">
-                        <div className="flex items-center justify-between gap-1.5">
+                      <div className="relative space-y-1.5 p-3">
+                        <HabitatCardMotif biome={itemBiome} />
+                        <div className="relative flex items-center justify-between gap-1.5">
                           <KingdomBadge kingdom={item.kingdom} compact />
                           <StatusBadge code={item.status} />
                         </div>
-                        <p className="text-sm font-semibold leading-snug text-ink">{item.name}</p>
-                        <p className="truncate text-xs italic text-ink-muted">{item.scientific}</p>
+                        <p className="relative text-sm font-semibold leading-snug text-ink">{item.name}</p>
+                        <p className="relative truncate text-xs italic text-ink-muted">{item.scientific}</p>
                         <span
-                          className={`inline-flex max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold ${itemMeta.badgeClass}`}
+                          className={`relative inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold ${itemMeta.badgeClass}`}
                         >
-                          {item.habitat}
+                          <HabitatIcon biome={itemBiome} className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{item.habitat}</span>
                         </span>
-                        <p className="text-xs text-ink-subtle">{item.province}</p>
+                        <p className="relative text-xs text-ink-subtle">{item.province}</p>
                       </div>
                     </div>
                   </button>

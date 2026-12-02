@@ -237,4 +237,31 @@ describe("Browse & ProvinceMap — perbaikan UX, filter, dan aksesibilitas", () 
     expect(penyuLink).toHaveAttribute("data-entry-biome", "reef");
     expect(penyuLink.textContent).toContain("Terumbu Karang dan Laut (perkiraan)");
   });
+
+  it("entri resmi Jalak Bali ber-habitat seed lama (Mangrove) dinormalisasi ke Sabana agar konsisten dengan detail", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        catalog: {
+          "@context": {},
+          "@type": "Collection",
+          items: [
+            entry({
+              id: "jb",
+              source: "official",
+              localName: "Jalak Bali",
+              scientificName: "Leucopsar rothschildi",
+              habitat: "Mangrove",
+              observationUrl: "https://ex/jb.jsonld",
+            }),
+          ],
+        },
+      }),
+      reloadCatalog: vi.fn(),
+    });
+    renderBrowse();
+    const jalakLink = (await screen.findByText("Jalak Bali")).closest("a")!;
+    expect(jalakLink).toHaveAttribute("data-entry-biome", "savanna");
+    expect(jalakLink.textContent).toContain("Sabana");
+    expect(jalakLink.textContent).not.toContain("Mangrove");
+  });
 });

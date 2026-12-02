@@ -159,9 +159,9 @@ for (const s of seed) {
     "dwc:kingdom": s.kingdom,
     "dwc:class": s.taxonClass,
     "dwc:family": s.family,
-    [`${NS}province`]: s.province,
-    [`${NS}habitat`]: s.habitat,
-    [`${NS}conservationStatus`]: s.conservationStatus,
+    [`natfun:province`]: s.province,
+    [`natfun:habitat`]: s.habitat,
+    [`natfun:conservationStatus`]: s.conservationStatus,
     "schema:image": `../../official/photos/${id}.jpg`,
     "schema:thumbnailUrl": haveThumb ? `../../official/photos/${id}_thumb.jpg` : `../../official/photos/${id}.jpg`,
     "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
@@ -194,8 +194,16 @@ for (const s of seed) {
       endemic: s.endemic,
     });
   } else {
-    // entri lama: perbarui metadata (mis. thumbnail kini terpisah)
+    // entri lama: perbarui metadata katalog resmi (thumbnail, habitat, takson, endemik)
     const item = index.items.find((e) => e.observationUrl === obsUrl);
+    item.localName = s.localName;
+    item.scientificName = s.scientificName;
+    item.kingdom = s.kingdom;
+    item.taxonClass = s.taxonClass;
+    item.family = s.family;
+    item.province = s.province;
+    item.habitat = s.habitat;
+    item.conservationStatus = s.conservationStatus;
     item.thumbnailUrl = haveThumb ? thumbUrl : photoUrl;
     item.endemic = s.endemic;
   }

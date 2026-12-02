@@ -4,7 +4,7 @@ import { stripExif, makeThumbnail, validatePhotoFile } from "@/lib/image";
 import { putJson, postJsonToContainer, deleteResource, uuid, jsonLdContext } from "@/lib/ldp";
 import { fetch } from "@/lib/auth";
 import type { UserPodPaths } from "@/lib/podInit";
-import type { CatalogEntry } from "@/lib/vocab";
+import { readObsField, type CatalogEntry } from "@/lib/vocab";
 
 
 export interface ObservationInput {
@@ -141,22 +141,23 @@ export function toCatalogEntry(
   ownerWebId: string,
   source: "official" | "community",
 ): CatalogEntry {
-  const arr = (v: unknown) => (Array.isArray(v) ? v[0] : v);
-  const localName = String(arr(obs["dwc:vernacularName"]) ?? "");
-  const scientificName = String(arr(obs["dwc:scientificName"]) ?? "");
-  const kingdom = String(arr(obs["dwc:kingdom"]) ?? "");
-  const taxonClass = String(arr(obs["dwc:class"]) ?? "");
-  const family = String(arr(obs["dwc:family"]) ?? "");
-  const province = String(arr(obs["natfun:province"]) ?? "");
+  const localName = readObsField(obs, "dwc:vernacularName");
+  const scientificName = readObsField(obs, "dwc:scientificName");
+  const kingdom = readObsField(obs, "dwc:kingdom");
+  const taxonClass = readObsField(obs, "dwc:class");
+  const family = readObsField(obs, "dwc:family");
+  const province = readObsField(obs, "natfun:province");
   const resolvedHabitat = resolveEntryHabitat({
-    habitat: String(arr(obs["natfun:habitat"]) ?? ""),
+    habitat: readObsField(obs, "natfun:habitat"),
     localName,
     scientificName,
     kingdom,
     taxonClass,
     family,
     province,
+    source,
   });
+  const thumbRaw = readObsField(obs, "schema:thumbnailUrl") || readObsField(obs, "schema:image");
   return {
     id: observationUrl.split("/").pop()?.replace(".jsonld", "") ?? uuid(),
     source,
@@ -170,8 +171,8 @@ export function toCatalogEntry(
     province,
     habitat: resolvedHabitat.habitat,
     habitatInferred: resolvedHabitat.inferred,
-    conservationStatus: String(arr(obs["natfun:conservationStatus"]) ?? ""),
-    thumbnailUrl: new URL(String(obs["schema:thumbnailUrl"] ?? ""), observationUrl).toString(),
+    conservationStatus: readObsField(obs, "natfun:conservationStatus"),
+    thumbnailUrl: new URL(thumbRaw, observationUrl).toString(),
     approvedAt: new Date().toISOString(),
   };
 }

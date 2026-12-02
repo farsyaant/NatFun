@@ -1,4 +1,5 @@
 import AuthImage from "@/components/AuthImage";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
 import ModerationBadge from "@/components/ModerationBadge";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/catalog";
 import { BIOME_META, resolveBiome, resolveEntryHabitat } from "@/lib/biomeTheme";
 import { deleteOwnObservation } from "@/lib/observations";
+import { readObsField } from "@/lib/vocab";
 import { appConfig } from "@/config/appConfig";
 
 interface SubmissionRow {
@@ -59,17 +61,17 @@ export default function MySubmissions() {
           const obs = await fetchObservationDocument(sub.observationUrl);
           // Sembunyikan baris yang dokumen observasinya sudah dihapus dari Pod pribadi
           if (!obs) return null;
-          const localName = String(obs["dwc:vernacularName"] ?? sub.observationUrl.split("/").pop() ?? "");
-          const scientificName = String(obs["dwc:scientificName"] ?? "");
-          const province = String(obs["natfun:province"] ?? "");
-          const kingdom = String(obs["dwc:kingdom"] ?? "");
+          const localName = readObsField(obs, "dwc:vernacularName") || sub.observationUrl.split("/").pop() || "";
+          const scientificName = readObsField(obs, "dwc:scientificName");
+          const province = readObsField(obs, "natfun:province");
+          const kingdom = readObsField(obs, "dwc:kingdom");
           const hab = resolveEntryHabitat({
-            habitat: String(obs["natfun:habitat"] ?? ""),
+            habitat: readObsField(obs, "natfun:habitat"),
             localName,
             scientificName,
             kingdom,
-            taxonClass: String(obs["dwc:class"] ?? ""),
-            family: String(obs["dwc:family"] ?? ""),
+            taxonClass: readObsField(obs, "dwc:class"),
+            family: readObsField(obs, "dwc:family"),
             province,
           });
           return {
@@ -123,21 +125,22 @@ export default function MySubmissions() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">Kirimanku</h1>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            Status moderasi observasi yang Anda ajukan ke katalog resmi.
-          </p>
+    <BiomeBackdrop biome="default">
+      <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface/95 p-4 backdrop-blur-xs sm:px-5">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Kirimanku</h1>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Status moderasi observasi yang Anda ajukan ke katalog resmi.
+            </p>
+          </div>
+          <Link
+            to="/upload"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-coastal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-coastal-700"
+          >
+            + Unggah baru
+          </Link>
         </div>
-        <Link
-          to="/upload"
-          className="inline-flex min-h-[44px] items-center rounded-lg bg-coastal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-coastal-700"
-        >
-          + Unggah baru
-        </Link>
-      </div>
 
       {error && (
         <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
@@ -244,7 +247,7 @@ export default function MySubmissions() {
             );
           })}
           {rows.length === 0 && (
-            <li className="rounded-xl border border-border bg-surface-subtle p-5 text-sm text-ink-muted">
+            <li className="rounded-xl border border-border bg-surface/95 p-5 text-sm text-ink-muted backdrop-blur-xs">
               <p>Belum ada kiriman.</p>
               <Link to="/upload" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
                 Unggah observasi pertama →
@@ -253,6 +256,7 @@ export default function MySubmissions() {
           )}
         </ul>
       )}
-    </div>
+      </div>
+    </BiomeBackdrop>
   );
 }

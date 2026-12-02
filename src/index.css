@@ -137,32 +137,32 @@ p {
 
 .nf-biome-forest,
 .nf-biome-rainforest {
-  background: linear-gradient(170deg, #cde9d7 0%, #e5f5e9 38%, #f1f8f0 68%, #dff0e2 100%);
+  background: linear-gradient(168deg, #b5dfc2 0%, #d5eedc 36%, #ecf7ed 68%, #c7e4ce 100%);
 }
 
 .nf-biome-montane {
-  background: linear-gradient(170deg, #d4e3ef 0%, #e7f0f6 38%, #f3f7fa 68%, #dde8f0 100%);
+  background: linear-gradient(168deg, #bfd4e7 0%, #dce8f3 36%, #f0f5fa 68%, #ccdbe9 100%);
 }
 
 .nf-biome-mangrove {
-  background: linear-gradient(170deg, #cceae2 0%, #e3f4ee 38%, #eff8f5 68%, #d4ebe4 100%);
+  background: linear-gradient(168deg, #bfe0d6 0%, #dcede6 36%, #eef4ee 68%, #e4d8c0 100%);
 }
 
 .nf-biome-savanna {
-  background: linear-gradient(170deg, #fde9bd 0%, #fcf3dc 38%, #f9f5ea 68%, #f2dfc8 100%);
+  background: linear-gradient(168deg, #f9d17b 0%, #fce5af 36%, #fcf4e0 68%, #ebd2ab 100%);
 }
 
 .nf-biome-freshwater {
-  background: linear-gradient(170deg, #cfece5 0%, #e4f5f0 38%, #f1f8f6 68%, #d6ebe5 100%);
+  background: linear-gradient(168deg, #c5e2ce 0%, #dfefe3 36%, #eef6ef 68%, #cbe0d8 100%);
 }
 
 .nf-biome-coast {
-  background: linear-gradient(170deg, #d5eff7 0%, #e8f6fa 38%, #f6f8f2 68%, #f1e6ce 100%);
+  background: linear-gradient(168deg, #b7e6f5 0%, #dff3f9 36%, #faf7ed 68%, #f2e1be 100%);
 }
 
 .nf-biome-coastal,
 .nf-biome-reef {
-  background: linear-gradient(170deg, #cfeef4 0%, #e4f6f4 40%, #f2f9f8 68%, #d7efe9 100%);
+  background: linear-gradient(168deg, #98dce9 0%, #cbeff6 38%, #e9f8fb 68%, #a9dfeb 100%);
 }
 
 /* Pause decorative backdrop loops automatically when tab or container is hidden */

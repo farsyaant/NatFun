@@ -4,6 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { uploadObservation, submitForReview } from "@/lib/observations";
 import { syncCatalogEntry } from "@/lib/catalog";
 import BiomeBackdrop from "@/components/BiomeBackdrop";
+import { HabitatBannerArt, HabitatIcon } from "@/components/biome/HabitatArt";
 import { BIOME_META, getHabitatProfile, inferReasonableHabitat, resolveBiome } from "@/lib/biomeTheme";
 import {
   appConfig,
@@ -154,7 +155,19 @@ export default function Upload() {
           </Link>
         </div>
 
-        <form onSubmit={submit} className={`space-y-5 rounded-2xl border p-6 ${biomeMeta.panelClass}`}>
+        <form onSubmit={submit} className={`space-y-5 overflow-hidden rounded-2xl border p-6 ${biomeMeta.panelClass}`}>
+        {form.habitat && (
+          <div className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${biomeMeta.headerBandClass}`}>
+            <div className="flex min-w-0 items-center gap-2">
+              <HabitatIcon biome={activeBiome} className="h-4 w-4 shrink-0" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold">{biomeMeta.label}</p>
+                <p className="truncate text-[11px] opacity-90">{biomeMeta.subtitle}</p>
+              </div>
+            </div>
+            <HabitatBannerArt biome={activeBiome} className="hidden h-9 w-24 shrink-0 sm:block" />
+          </div>
+        )}
         <p className="max-w-[65ch] text-sm text-ink-muted">
           Foto disimpan di <strong className="text-ink">Pod pribadi Anda</strong>. Metadata lokasi
           (EXIF/GPS) dihapus otomatis sebelum diunggah, lalu diperiksa moderator sebelum tampil di katalog.

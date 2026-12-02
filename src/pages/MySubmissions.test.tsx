@@ -87,4 +87,13 @@ describe("MySubmissions — perbaikan link Approved, warning hapus, & sembunyika
     await waitFor(() => expect(screen.getByText("Belum ada kiriman.")).toBeInTheDocument());
     expect(screen.queryByText(/obs-gone/i)).not.toBeInTheDocument();
   });
+
+  it("memakai latar tema Nusantara Pesisir (data-biome='default')", async () => {
+    listSubsMock.mockResolvedValue([]);
+    listDecsMock.mockResolvedValue([]);
+    const { container } = renderSub();
+    await waitFor(() => expect(screen.getByText("Belum ada kiriman.")).toBeInTheDocument());
+    expect(container.querySelector("[data-biome='default']")).toBeInTheDocument();
+    expect(container.querySelector("[data-scene='default']")).toBeInTheDocument();
+  });
 });

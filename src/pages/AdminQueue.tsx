@@ -17,6 +17,7 @@ import {
 import { listContainer, readJson } from "@/lib/ldp";
 import { fetchProfileCached, displayName } from "@/lib/profile";
 import { toCatalogEntry } from "@/lib/observations";
+import { readObsField } from "@/lib/vocab";
 import StatusBadge from "@/components/StatusBadge";
 import KingdomBadge from "@/components/KingdomBadge";
 import { BIOME_META, resolveBiome, resolveEntryHabitat } from "@/lib/biomeTheme";
@@ -244,26 +245,26 @@ export default function AdminQueue() {
                     <div className="min-w-0 flex-1 space-y-1 text-sm">
                       {obs ? (
                         (() => {
-                          const kingdomVal = String(obs["dwc:kingdom"] ?? "");
+                          const kingdomVal = readObsField(obs, "dwc:kingdom");
                           const hab = resolveEntryHabitat({
-                            habitat: String(obs["natfun:habitat"] ?? ""),
+                            habitat: readObsField(obs, "natfun:habitat"),
                             localName: name,
-                            scientificName: String(obs["dwc:scientificName"] ?? ""),
+                            scientificName: readObsField(obs, "dwc:scientificName"),
                             kingdom: kingdomVal,
-                            taxonClass: String(obs["dwc:class"] ?? ""),
-                            family: String(obs["dwc:family"] ?? ""),
-                            province: String(obs["natfun:province"] ?? ""),
+                            taxonClass: readObsField(obs, "dwc:class"),
+                            family: readObsField(obs, "dwc:family"),
+                            province: readObsField(obs, "natfun:province"),
                           });
                           const habMeta = BIOME_META[resolveBiome(kingdomVal, hab.habitat)];
                           return (
                             <>
                               <div className="flex flex-wrap items-center gap-2">
                                 <p className="font-semibold text-ink">{name}</p>
-                                <span className="italic text-ink-muted">{String(obs["dwc:scientificName"] ?? "")}</span>
+                                <span className="italic text-ink-muted">{readObsField(obs, "dwc:scientificName")}</span>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <KingdomBadge kingdom={kingdomVal} compact />
-                                <StatusBadge code={String(obs["natfun:conservationStatus"] ?? "NE")} />
+                                <StatusBadge code={readObsField(obs, "natfun:conservationStatus") || "NE"} />
                                 <span
                                   className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${habMeta.badgeClass}`}
                                 >
@@ -271,11 +272,11 @@ export default function AdminQueue() {
                                   {hab.inferred ? " (perkiraan)" : ""}
                                 </span>
                                 <span className="text-ink-muted">
-                                  {String(obs["dwc:class"] ?? "")} · {String(obs["dwc:family"] ?? "")}
+                                  {readObsField(obs, "dwc:class")} · {readObsField(obs, "dwc:family")}
                                 </span>
                               </div>
                               <p className="text-ink-muted">
-                                {String(obs["natfun:province"] ?? "")}
+                                {readObsField(obs, "natfun:province")}
                                 {licenseId ? ` · Lisensi: ${licenseId}` : ""}
                               </p>
                             </>

@@ -266,8 +266,10 @@ describe("Family — Parent", () => {
 
     it("disconnectChild gagal → error tampil (role=alert)", async () => {
       disconnectChildMock.mockRejectedValue(new Error("Tidak diizinkan: manageChildren"));
-      render(<Family />);
+      const { container } = render(<Family />);
       await waitFor(() => expect(screen.getByRole("button", { name: "Putus tautan" })).toBeInTheDocument());
+      expect(container.querySelector("[data-biome='default']")).toBeInTheDocument();
+      expect(container.querySelector("[data-scene='default']")).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Putus tautan" }));
       await userEvent.click(screen.getByRole("button", { name: "Yakin putus?" }));
       await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());

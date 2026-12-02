@@ -33,7 +33,7 @@ const CHILD1 = { childWebId: "https://charlie.example/profile/card#me", linkId: 
 const CHILD2 = { childWebId: "https://dina.example/profile/card#me", linkId: "l2" };
 
 function renderMonitor() {
-  render(
+  return render(
     <MemoryRouter>
       <Monitor />
     </MemoryRouter>,
@@ -186,7 +186,9 @@ describe("Monitor", () => {
   it("dua anak → selector tampil, ganti anak memuat ulang data anak yang baru", async () => {
     listMyChildrenMock.mockResolvedValue([CHILD1, CHILD2]);
     activityMock.mockResolvedValue({ status: "ok", data: [] });
-    renderMonitor();
+    const { container } = renderMonitor();
+    expect(container.querySelector("[data-biome='default']")).toBeInTheDocument();
+    expect(container.querySelector("[data-scene='default']")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("combobox")).toBeInTheDocument());
     await waitFor(() => expect(activityMock).toHaveBeenCalledTimes(1));
     expect(activityMock.mock.calls[0]?.[3]).toBe(CHILD1.childWebId);

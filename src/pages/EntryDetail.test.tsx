@@ -392,4 +392,26 @@ describe("FR-DM-03 — bagikan entri ke mutual dari halaman detail", () => {
       "/browse?habitat=Terumbu%20Karang%20dan%20Laut",
     );
   });
+
+  it("membaca predikat URI penuh (https://natfun.example/ns#habitat) dan menyelaraskan Jalak Bali resmi ke Sabana", async () => {
+    const { fetchObservationDocument } = await import("@/lib/catalog");
+    (fetchObservationDocument as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      "dwc:vernacularName": "Jalak Bali",
+      "dwc:scientificName": "Leucopsar rothschildi",
+      "dwc:kingdom": "Animalia",
+      "dwc:class": "Aves",
+      "dwc:family": "Sturnidae",
+      "https://natfun.example/ns#province": "Bali",
+      "https://natfun.example/ns#habitat": "Mangrove",
+      "https://natfun.example/ns#conservationStatus": "CR",
+      "schema:image": "../photos/jb.jpg",
+      "dcterms:creator": { "@id": "https://admin.example/profile/card#me" },
+    });
+    const { container } = renderDetail();
+    await waitFor(() => expect(screen.getByText("Jalak Bali")).toBeInTheDocument());
+    expect(container.querySelector("[data-biome='savanna']")).toBeInTheDocument();
+    expect(screen.getByTestId("habitat-atmosphere-banner")).toHaveTextContent("Sabana Nusantara");
+    expect(screen.getByTestId("habitat-section")).toHaveTextContent("Bagian Habitat: Sabana");
+    expect(screen.getByText("Bali")).toBeInTheDocument();
+  });
 });

@@ -7,6 +7,7 @@ import { fetchProfile, fetchProfileCached, displayName, storageRootOf } from "@/
 import { userPodPaths } from "@/lib/podInit";
 import type { DirectMessage } from "@/lib/messages";
 import { ChatIcon, HeartIcon } from "@/components/Icons";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
 
 type Tab = "activity" | "chat";
 
@@ -146,53 +147,56 @@ export default function Monitor() {
   const childDisplay = selected ? names[selected] ?? selected : "Anak";
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
-      <h1 className="text-2xl font-bold tracking-tight text-ink">Pantau Anak</h1>
+    <BiomeBackdrop biome="default">
+      <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
+        <div className="rounded-2xl border border-border bg-surface/95 p-5 backdrop-blur-xs">
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Pantau Anak</h1>
 
-      {!childrenLoading && children.length === 0 && !error && (
-        <div className="rounded-xl border border-border bg-surface-subtle p-5 text-sm text-ink-muted">
-          <p>Anda belum punya anak terhubung.</p>
-          <Link to="/family" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
-            Kelola tautan di Keluarga →
-          </Link>
+          {children.length > 1 && (
+            <label className="mt-3 block text-sm font-semibold text-ink">
+              Pilih anak
+              <select
+                value={selected ?? ""}
+                onChange={(e) => setSelected(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink"
+              >
+                {children.map((c) => (
+                  <option key={c.linkId} value={c.childWebId}>
+                    {names[c.childWebId] ?? c.childWebId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {children.length === 1 && (
+            <p className="mt-1 text-sm text-ink-muted">
+              Memantau <strong className="text-ink">{names[children[0].childWebId] ?? children[0].childWebId}</strong>.
+            </p>
+          )}
         </div>
-      )}
 
-      {children.length > 1 && (
-        <label className="block text-sm font-semibold text-ink">
-          Pilih anak
-          <select
-            value={selected ?? ""}
-            onChange={(e) => setSelected(e.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink"
+        {!childrenLoading && children.length === 0 && !error && (
+          <div className="rounded-xl border border-border bg-surface/95 p-5 text-sm text-ink-muted backdrop-blur-xs">
+            <p>Anda belum punya anak terhubung.</p>
+            <Link to="/family" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
+              Kelola tautan di Keluarga →
+            </Link>
+          </div>
+        )}
+
+        {selected && (
+          <div
+            role="tablist"
+            aria-label="Kategori pemantauan"
+            className="flex gap-1 rounded-t-xl border-b border-border bg-surface/95 px-2 backdrop-blur-xs"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                setTab((cur) => (cur === "activity" ? "chat" : "activity"));
+              }
+            }}
           >
-            {children.map((c) => (
-              <option key={c.linkId} value={c.childWebId}>
-                {names[c.childWebId] ?? c.childWebId}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      {children.length === 1 && (
-        <p className="text-sm text-ink-muted">
-          Memantau <strong className="text-ink">{names[children[0].childWebId] ?? children[0].childWebId}</strong>.
-        </p>
-      )}
-
-      {selected && (
-        <div
-          role="tablist"
-          aria-label="Kategori pemantauan"
-          className="flex gap-1 border-b border-border"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-              e.preventDefault();
-              setTab((cur) => (cur === "activity" ? "chat" : "activity"));
-            }
-          }}
-        >
           <button
             id="monitor-tab-activity"
             type="button"
@@ -366,12 +370,13 @@ export default function Monitor() {
             </section>
           ))}
           {chats && chats.length === 0 && (
-            <p className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+            <p className="rounded-lg border border-border bg-surface/95 p-4 text-sm text-ink-muted backdrop-blur-xs">
               Belum ada chat.
             </p>
           )}
         </div>
       )}
-    </div>
+      </div>
+    </BiomeBackdrop>
   );
 }

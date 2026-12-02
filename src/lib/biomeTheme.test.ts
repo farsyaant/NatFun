@@ -113,4 +113,24 @@ describe("inferReasonableHabitat & resolveEntryHabitat", () => {
       }).habitat,
     ).toBe("Sabana");
   });
+
+  it("menyelaraskan entri official seed lama (Jalak Bali Mangrove -> Sabana) tanpa mengganggu unggahan komunitas", () => {
+    expect(
+      resolveEntryHabitat({
+        localName: "Jalak Bali",
+        scientificName: "Leucopsar rothschildi",
+        habitat: "Mangrove",
+        source: "official",
+      }),
+    ).toEqual({ habitat: "Sabana", inferred: false, reason: null });
+
+    expect(
+      resolveEntryHabitat({
+        localName: "Jalak Bali",
+        scientificName: "Leucopsar rothschildi",
+        habitat: "Mangrove",
+        source: "community",
+      }),
+    ).toEqual({ habitat: "Mangrove", inferred: false, reason: null });
+  });
 });

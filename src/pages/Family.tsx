@@ -13,6 +13,7 @@ import {
   type MyChild,
 } from "@/lib/family";
 import { fetchProfile, displayName } from "@/lib/profile";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
 
 export default function Family() {
   const { state, logout } = useAuth();
@@ -165,12 +166,14 @@ export default function Family() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-4" aria-busy="true">
-        <p className="sr-only">Memuat data keluarga…</p>
-        <div className="h-7 w-32 animate-pulse rounded bg-surface-subtle" />
-        <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
-        <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
-      </div>
+      <BiomeBackdrop biome="default">
+        <div className="mx-auto max-w-xl space-y-4 p-4 pb-10" aria-busy="true">
+          <p className="sr-only">Memuat data keluarga…</p>
+          <div className="h-7 w-32 animate-pulse rounded bg-surface-subtle" />
+          <div className="h-24 animate-pulse rounded-xl border border-border bg-surface/95" />
+          <div className="h-24 animate-pulse rounded-xl border border-border bg-surface/95" />
+        </div>
+      </BiomeBackdrop>
     );
   }
 
@@ -191,11 +194,14 @@ export default function Family() {
 
   if (role === "Parent") {
     return (
-      <div className="mx-auto max-w-xl space-y-6 p-4 pb-10">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
-        {banners}
+      <BiomeBackdrop biome="default">
+        <div className="mx-auto max-w-xl space-y-6 p-4 pb-10">
+          <div className="rounded-2xl border border-border bg-surface/95 p-5 backdrop-blur-xs">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+          </div>
+          {banners}
 
-        <section className="rounded-xl border border-coastal-200 bg-coastal-50/70 p-4">
+          <section className="rounded-xl border border-coastal-200 bg-coastal-50/95 p-4 backdrop-blur-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold text-ink">WebID Anda (untuk ditautkan anak)</h2>
@@ -243,103 +249,115 @@ export default function Family() {
               </div>
             </div>
           ))}
-          {incoming.length === 0 && (
-            <p className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
-              Tidak ada permintaan masuk.
-            </p>
-          )}
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="font-semibold text-ink tabular-nums">Anak terhubung ({children.length})</h2>
-          <ul className="space-y-2">
-            {children.map((c) => (
-              <li
-                key={c.linkId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">{names[c.childWebId] ?? c.childWebId}</p>
-                  <p className="break-all text-xs text-ink-subtle">{c.childWebId}</p>
-                </div>
-                {confirmingLinkId === c.linkId ? (
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      disabled={busy}
-                      onClick={() => disconnect(c)}
-                      className="min-h-[44px] rounded-md bg-danger-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
-                    >
-                      Yakin putus?
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => setConfirmingLinkId(null)}
-                      className="min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink hover:bg-surface-subtle disabled:opacity-50"
-                    >
-                      Batal
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    disabled={busy}
-                    onClick={() => setConfirmingLinkId(c.linkId)}
-                    className="min-h-[44px] shrink-0 rounded-md border border-danger-200 px-3.5 py-2 text-xs font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50"
-                  >
-                    Putus tautan
-                  </button>
-                )}
-              </li>
-            ))}
-            {children.length === 0 && (
-              <li className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
-                Belum ada anak terhubung.
-              </li>
+            {incoming.length === 0 && (
+              <p className="rounded-lg border border-border bg-surface/95 p-4 text-sm text-ink-muted backdrop-blur-xs">
+                Tidak ada permintaan masuk.
+              </p>
             )}
-          </ul>
-        </section>
-      </div>
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="font-semibold text-ink tabular-nums">Anak terhubung ({children.length})</h2>
+            <ul className="space-y-2">
+              {children.map((c) => (
+                <li
+                  key={c.linkId}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 p-3.5 text-sm backdrop-blur-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{names[c.childWebId] ?? c.childWebId}</p>
+                    <p className="break-all text-xs text-ink-subtle">{c.childWebId}</p>
+                  </div>
+                  {confirmingLinkId === c.linkId ? (
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        disabled={busy}
+                        onClick={() => disconnect(c)}
+                        className="min-h-[44px] rounded-md bg-danger-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
+                      >
+                        Yakin putus?
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => setConfirmingLinkId(null)}
+                        className="min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink hover:bg-surface-subtle disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      onClick={() => setConfirmingLinkId(c.linkId)}
+                      className="min-h-[44px] shrink-0 rounded-md border border-danger-200 px-3.5 py-2 text-xs font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50"
+                    >
+                      Putus tautan
+                    </button>
+                  )}
+                </li>
+              ))}
+              {children.length === 0 && (
+                <li className="rounded-lg border border-border bg-surface/95 p-4 text-sm text-ink-muted backdrop-blur-xs">
+                  Belum ada anak terhubung.
+                </li>
+              )}
+            </ul>
+          </section>
+        </div>
+      </BiomeBackdrop>
     );
   }
 
   // role === "Child"
   if (state?.parentWebId) {
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
-        {banners}
-        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
-          Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
-        </p>
-        <p className="max-w-[65ch] text-sm text-ink-muted">Hanya parent yang dapat memutus tautan ini.</p>
-        <p className="max-w-[65ch] text-sm text-ink-muted">
-          Parent Anda dapat melihat suka, komentar, dan chat Anda.
-        </p>
-      </div>
+      <BiomeBackdrop biome="default">
+        <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
+          <div className="space-y-3 rounded-2xl border border-border bg-surface/95 p-5 backdrop-blur-xs">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+            {banners}
+            <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
+              Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
+            </p>
+            <p className="max-w-[65ch] text-sm text-ink-muted">Hanya parent yang dapat memutus tautan ini.</p>
+            <p className="max-w-[65ch] text-sm text-ink-muted">
+              Parent Anda dapat melihat suka, komentar, dan chat Anda.
+            </p>
+          </div>
+        </div>
+      </BiomeBackdrop>
     );
   }
 
   if (!state?.officialRoot) {
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
-        <p role="status" className="rounded-lg border border-warn-300 bg-warn-50 p-4 text-sm text-bark-700">
-          Official Pod sementara tidak dapat diakses — fitur penautan keluarga dinonaktifkan hingga koneksi pulih.
-        </p>
-      </div>
+      <BiomeBackdrop biome="default">
+        <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
+          <div className="space-y-3 rounded-2xl border border-border bg-surface/95 p-5 backdrop-blur-xs">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+            <p role="status" className="rounded-lg border border-warn-300 bg-warn-50 p-4 text-sm text-bark-700">
+              Official Pod sementara tidak dapat diakses — fitur penautan keluarga dinonaktifkan hingga koneksi pulih.
+            </p>
+          </div>
+        </div>
+      </BiomeBackdrop>
     );
   }
 
   const status = linkState?.status ?? "none";
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
-      <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
-      {banners}
-      <p className="max-w-[65ch] text-sm text-ink-muted">
-        Tautkan akun Anda ke WebID Orang Tua. Sebelum tertaut, Anda hanya dapat{" "}
-        <strong className="text-ink">membaca</strong> katalog — tidak bisa menyukai, berkomentar, mengikuti,
-        atau berkirim pesan.
-      </p>
+    <BiomeBackdrop biome="default">
+      <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
+        <div className="space-y-2 rounded-2xl border border-border bg-surface/95 p-5 backdrop-blur-xs">
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+          {banners}
+          <p className="max-w-[65ch] text-sm text-ink-muted">
+            Tautkan akun Anda ke WebID Orang Tua. Sebelum tertaut, Anda hanya dapat{" "}
+            <strong className="text-ink">membaca</strong> katalog — tidak bisa menyukai, berkomentar, mengikuti,
+            atau berkirim pesan.
+          </p>
+        </div>
 
       {status === "pending" && (
         <div className="rounded-xl border border-border bg-surface p-4">
@@ -419,6 +437,7 @@ export default function Family() {
           </form>
         </>
       )}
-    </div>
+      </div>
+    </BiomeBackdrop>
   );
 }

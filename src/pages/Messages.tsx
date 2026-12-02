@@ -13,6 +13,7 @@ import { fetchProfileCached, displayName, storageRootOf } from "@/lib/profile";
 import { mapLimit } from "@/lib/concurrency";
 import { appConfig } from "@/config/appConfig";
 import { PaperclipIcon } from "@/components/Icons";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
 
 interface MutualPeer {
   key: string;
@@ -186,56 +187,59 @@ export default function Messages() {
   };
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-4 p-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[260px_1fr]">
-      <aside className={`space-y-2 overflow-auto ${activePeer ? "hidden md:block" : "block"}`}>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Pesan</h1>
-        <p className="text-xs text-ink-subtle">
-          Hanya kontak yang saling mengikuti. Pesan tidak terenkripsi end-to-end.
-        </p>
-
-        {loading ? (
-          <div className="space-y-2 pt-1" aria-busy="true">
-            <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
-            <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
+    <BiomeBackdrop biome="default">
+      <div className="mx-auto grid max-w-4xl gap-4 p-4 pb-10 md:h-[calc(100vh-8.5rem)] md:grid-cols-[260px_1fr]">
+        <aside className={`space-y-2 overflow-auto ${activePeer ? "hidden md:block" : "block"}`}>
+          <div className="rounded-xl border border-border bg-surface/95 p-3.5 backdrop-blur-xs">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Pesan</h1>
+            <p className="mt-0.5 text-xs text-ink-subtle">
+              Hanya kontak yang saling mengikuti. Pesan tidak terenkripsi end-to-end.
+            </p>
           </div>
-        ) : (
-          <>
-            {conversations.map(({ peer, msgs }) => (
-              <button
-                key={peer.key}
-                onClick={() => {
-                  setActive(peer.key);
-                  setError(null);
-                }}
-                className={`w-full rounded-xl border p-3 text-left text-sm transition-colors ${
-                  active === peer.key
-                    ? "border-coastal-500/40 bg-coastal-100 text-coastal-800"
-                    : "border-border bg-surface text-ink hover:bg-surface-subtle"
-                }`}
-              >
-                <p className="font-semibold">{peer.name}</p>
-                <p className={`truncate text-xs ${active === peer.key ? "text-coastal-700" : "text-ink-subtle"}`}>
-                  {msgs.at(-1)?.content ?? "Mulai percakapan…"}
-                </p>
-              </button>
-            ))}
-            {conversations.length === 0 && (
-              <div className="rounded-xl border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
-                <p>Belum ada percakapan. Saling ikuti (mutual) di menu Mengikuti untuk berkirim pesan.</p>
-                <Link to="/following" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
-                  Kelola Mengikuti →
-                </Link>
-              </div>
-            )}
-          </>
-        )}
-      </aside>
 
-      <section
-        className={`flex min-h-[360px] flex-col rounded-xl border border-border bg-surface ${
-          activePeer ? "flex" : "hidden md:flex"
-        }`}
-      >
+          {loading ? (
+            <div className="space-y-2 pt-1" aria-busy="true">
+              <div className="h-16 animate-pulse rounded-xl border border-border bg-surface/95" />
+              <div className="h-16 animate-pulse rounded-xl border border-border bg-surface/95" />
+            </div>
+          ) : (
+            <>
+              {conversations.map(({ peer, msgs }) => (
+                <button
+                  key={peer.key}
+                  onClick={() => {
+                    setActive(peer.key);
+                    setError(null);
+                  }}
+                  className={`w-full rounded-xl border p-3 text-left text-sm transition-colors ${
+                    active === peer.key
+                      ? "border-coastal-500/40 bg-coastal-100/95 text-coastal-800 backdrop-blur-xs"
+                      : "border-border bg-surface/95 text-ink backdrop-blur-xs hover:bg-surface-subtle"
+                  }`}
+                >
+                  <p className="font-semibold">{peer.name}</p>
+                  <p className={`truncate text-xs ${active === peer.key ? "text-coastal-700" : "text-ink-subtle"}`}>
+                    {msgs.at(-1)?.content ?? "Mulai percakapan…"}
+                  </p>
+                </button>
+              ))}
+              {conversations.length === 0 && (
+                <div className="rounded-xl border border-border bg-surface/95 p-4 text-sm text-ink-muted backdrop-blur-xs">
+                  <p>Belum ada percakapan. Saling ikuti (mutual) di menu Mengikuti untuk berkirim pesan.</p>
+                  <Link to="/following" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
+                    Kelola Mengikuti →
+                  </Link>
+                </div>
+              )}
+            </>
+          )}
+        </aside>
+
+        <section
+          className={`flex min-h-[360px] flex-col rounded-xl border border-border bg-surface/95 backdrop-blur-xs ${
+            activePeer ? "flex" : "hidden md:flex"
+          }`}
+        >
         {activePeer && (
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <button
@@ -337,7 +341,8 @@ export default function Messages() {
             </div>
           </>
         )}
-      </section>
-    </div>
+        </section>
+      </div>
+    </BiomeBackdrop>
   );
 }

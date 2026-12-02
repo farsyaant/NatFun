@@ -2,7 +2,8 @@ import { putJson, readJson, postJsonToContainer, jsonLdContext, listContainer, d
 import { fetch } from "@/lib/auth";
 import { fetchWithRetry } from "@/lib/fetchRetry";
 import { mapLimit } from "@/lib/concurrency";
-import { statusEnum, type CatalogIndex, type CatalogEntry } from "@/lib/vocab";
+import { statusEnum, readObsField, type CatalogIndex, type CatalogEntry } from "@/lib/vocab";
+import { resolveEntryHabitat } from "@/lib/biomeTheme";
 
 export interface DecisionRecord {
   submissionId: string;
@@ -96,9 +97,29 @@ export async function loadValidEntries(catalog: CatalogIndex): Promise<CatalogLo
     try {
       const obs = await fetchObservationDocument(entry.observationUrl);
       if (!obs) return { status: "dead" as const, entry };
+      const obsHabitat = readObsField(obs, "natfun:habitat");
+      const obsProvince = readObsField(obs, "natfun:province");
+      const obsStatus = readObsField(obs, "natfun:conservationStatus");
+      const resolvedHab = resolveEntryHabitat({
+        habitat: obsHabitat || entry.habitat,
+        localName: entry.localName,
+        scientificName: entry.scientificName,
+        kingdom: entry.kingdom,
+        taxonClass: entry.taxonClass,
+        family: entry.family,
+        province: obsProvince || entry.province,
+        source: entry.source,
+      });
       return {
         status: "ok" as const,
-        entry: { ...entry, thumbnailUrl: thumbnailUrlOf(entry.observationUrl, obs) || entry.thumbnailUrl },
+        entry: {
+          ...entry,
+          habitat: resolvedHab.habitat,
+          habitatInferred: resolvedHab.inferred,
+          province: obsProvince || entry.province,
+          conservationStatus: obsStatus || entry.conservationStatus,
+          thumbnailUrl: thumbnailUrlOf(entry.observationUrl, obs) || entry.thumbnailUrl,
+        },
       };
     } catch {
       return { status: "transient" as const, entry };

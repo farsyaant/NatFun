@@ -66,7 +66,9 @@ describe("Following", () => {
 
   it("D4: follow sukses → daftar dimuat ulang, tanpa error", async () => {
     followUserMock.mockResolvedValue(undefined);
-    render(<Following />);
+    const { container } = render(<Following />);
+    expect(container.querySelector("[data-biome='default']")).toBeInTheDocument();
+    expect(container.querySelector("[data-scene='default']")).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText(/WebID Parent/), BOB);
     await userEvent.click(screen.getByRole("button", { name: "Ikuti" }));
     await waitFor(() => expect(followUserMock).toHaveBeenCalled());
