@@ -6,6 +6,7 @@ import { listChildActivity, listChildChats, type ActivityItem } from "@/lib/moni
 import { fetchProfile, fetchProfileCached, displayName, storageRootOf } from "@/lib/profile";
 import { userPodPaths } from "@/lib/podInit";
 import type { DirectMessage } from "@/lib/messages";
+import { ChatIcon, HeartIcon } from "@/components/Icons";
 
 type Tab = "activity" | "chat";
 
@@ -22,11 +23,15 @@ export default function Monitor() {
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [chats, setChats] = useState<DirectMessage[] | null>(null);
   const [locked, setLocked] = useState(false);
+  const [childrenLoading, setChildrenLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadChildren = useCallback(async () => {
-    if (!state?.podPaths) return;
+    if (!state?.podPaths) {
+      setChildrenLoading(false);
+      return;
+    }
     try {
       const kids = await listMyChildren(state.profile.webId, state.podPaths);
       setChildren(kids);
@@ -38,6 +43,8 @@ export default function Monitor() {
       setSelected((prev) => prev ?? kids[0]?.childWebId ?? null);
     } catch {
       setError("Gagal memuat daftar anak.");
+    } finally {
+      setChildrenLoading(false);
     }
   }, [state]);
 
@@ -92,19 +99,24 @@ export default function Monitor() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">Pantau Anak</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-ink">Pantau Anak</h1>
 
-      {children.length === 0 && !error && (
-        <p className="rounded-lg bg-stone-100 p-4 text-stone-500">Anda belum punya anak terhubung.</p>
+      {!childrenLoading && children.length === 0 && !error && (
+        <div className="rounded-xl border border-border bg-surface-subtle p-5 text-sm text-ink-muted">
+          <p>Anda belum punya anak terhubung.</p>
+          <Link to="/family" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
+            Kelola tautan di Keluarga →
+          </Link>
+        </div>
       )}
 
       {children.length > 1 && (
-        <label className="block text-sm font-semibold">
+        <label className="block text-sm font-semibold text-ink">
           Pilih anak
           <select
             value={selected ?? ""}
             onChange={(e) => setSelected(e.target.value)}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm font-normal"
+            className="mt-1 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink"
           >
             {children.map((c) => (
               <option key={c.linkId} value={c.childWebId}>
@@ -116,25 +128,33 @@ export default function Monitor() {
       )}
 
       {children.length === 1 && (
-        <p className="text-sm text-stone-500">
-          Memantau <strong>{names[children[0].childWebId] ?? children[0].childWebId}</strong>.
+        <p className="text-sm text-ink-muted">
+          Memantau <strong className="text-ink">{names[children[0].childWebId] ?? children[0].childWebId}</strong>.
         </p>
       )}
 
       {selected && (
-        <div className="flex gap-1 border-b border-stone-200">
+        <div className="flex gap-1 border-b border-border" aria-label="Kategori pemantauan">
           <button
+            type="button"
+            aria-pressed={tab === "activity"}
             onClick={() => setTab("activity")}
-            className={`px-3 py-2 text-sm font-semibold ${
-              tab === "activity" ? "border-b-2 border-leaf-600 text-leaf-700" : "text-stone-500"
+            className={`min-h-[42px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === "activity"
+                ? "border-b-2 border-coastal-600 text-coastal-700"
+                : "text-ink-muted hover:text-ink"
             }`}
           >
             Aktivitas
           </button>
           <button
+            type="button"
+            aria-pressed={tab === "chat"}
             onClick={() => setTab("chat")}
-            className={`px-3 py-2 text-sm font-semibold ${
-              tab === "chat" ? "border-b-2 border-leaf-600 text-leaf-700" : "text-stone-500"
+            className={`min-h-[42px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === "chat"
+                ? "border-b-2 border-coastal-600 text-coastal-700"
+                : "text-ink-muted hover:text-ink"
             }`}
           >
             Chat
@@ -142,55 +162,75 @@ export default function Monitor() {
         </div>
       )}
 
-      {loading && <p className="text-sm text-stone-400">Memuat…</p>}
+      {loading && (
+        <div className="space-y-2" aria-busy="true">
+          <p className="sr-only">Memuat…</p>
+          <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
+          <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
+        </div>
+      )}
 
       {!loading && locked && (
-        <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
+        <p className="rounded-lg border border-warn-300 bg-warn-50 p-4 text-sm text-bark-700">
           Anak belum login ulang sejak tautan diterima; coba lagi nanti.
         </p>
       )}
 
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
           {error}
         </p>
       )}
 
       {!loading && !locked && selected && tab === "activity" && (
-        <ul className="space-y-2">
+        <ul role="tabpanel" className="space-y-2">
           {(activity ?? []).map((item, i) => (
-            <li key={i} className="rounded-xl bg-white p-3 text-sm shadow-sm">
-              <p>
-                {item.kind === "Like" ? "🤍 Menyukai " : "💬 Mengomentari "}
-                <Link to={`/entry/${entryIdOf(item.targetUrl)}`} className="text-leaf-600 hover:underline">
+            <li key={i} className="rounded-xl border border-border bg-surface p-3.5 text-sm">
+              <p className="flex items-center gap-1.5 text-ink">
+                {item.kind === "Like" ? (
+                  <>
+                    <HeartIcon className="h-4 w-4 shrink-0 text-bark-600" />
+                    <span>Menyukai </span>
+                  </>
+                ) : (
+                  <>
+                    <ChatIcon className="h-4 w-4 shrink-0 text-coastal-600" />
+                    <span>Mengomentari </span>
+                  </>
+                )}
+                <Link to={`/entry/${entryIdOf(item.targetUrl)}`} className="font-medium text-coastal-700 hover:underline">
                   entri ini
                 </Link>
               </p>
-              {item.content && <p className="mt-1 whitespace-pre-wrap break-words">{item.content}</p>}
-              <p className="mt-1 text-xs text-stone-400">
+              {item.content && <p className="mt-1 whitespace-pre-wrap break-words text-ink">{item.content}</p>}
+              <p className="mt-1 text-xs text-ink-subtle tabular-nums">
                 {item.published ? new Date(item.published).toLocaleString("id-ID") : ""}
               </p>
             </li>
           ))}
           {activity && activity.length === 0 && (
-            <li className="rounded-lg bg-stone-100 p-4 text-stone-500">Belum ada aktivitas.</li>
+            <li className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+              Belum ada aktivitas.
+            </li>
           )}
         </ul>
       )}
 
       {!loading && !locked && selected && tab === "chat" && (
-        <ul className="space-y-2">
+        <ul role="tabpanel" className="space-y-2">
           {(chats ?? []).map((m) => (
-            <li key={m.id} className="rounded-xl bg-white p-3 text-sm shadow-sm">
-              <p className="whitespace-pre-wrap break-words">{m.content}</p>
-              <p className="mt-1 text-xs text-stone-400">
+            <li key={m.id} className="rounded-xl border border-border bg-surface p-3.5 text-sm">
+              <p className="whitespace-pre-wrap break-words text-ink">{m.content}</p>
+              <p className="mt-1 text-xs text-ink-subtle tabular-nums">
                 {m.from.split("/")[2]} → {m.to.split("/")[2]} ·{" "}
                 {m.published ? new Date(m.published).toLocaleString("id-ID") : ""}
               </p>
             </li>
           ))}
           {chats && chats.length === 0 && (
-            <li className="rounded-lg bg-stone-100 p-4 text-stone-500">Belum ada chat.</li>
+            <li className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+              Belum ada chat.
+            </li>
           )}
         </ul>
       )}

@@ -1,19 +1,717 @@
 @import "tailwindcss";
 
 @theme {
-  --color-leaf-50: #f0f9ee;
-  --color-leaf-100: #dff0dc;
-  --color-leaf-500: #3f9142;
-  --color-leaf-600: #2f7a34;
-  --color-leaf-700: #27622b;
+  /* Warm Ecru Paper & Surfaces */
+  --color-canvas: #f7f5ee;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #efece3;
+  --color-border: #dcd6c8;
+  --color-border-strong: #9a8f7a;
+
+  /* Typography Ink */
+  --color-ink: #1f2923;
+  --color-ink-muted: #4e5a52;
+  --color-ink-subtle: #5d6961;
+
+  /* Botanical Coastal (Flora & Primary Brand) */
+  --color-coastal-50: #f0f8f1;
+  --color-coastal-100: #c6e9c8;
+  --color-coastal-200: #9fd4ab;
+  --color-coastal-500: #61a07d;
+  --color-coastal-600: #376e50;
+  --color-coastal-700: #29543d;
+  --color-coastal-800: #1d3d2c;
+
+  /* Shell Bark (Fauna Earth & Warm Contrast) */
+  --color-bark-100: #f5e9dc;
+  --color-bark-300: #c9a789;
+  --color-bark-600: #7a441b;
+  --color-bark-700: #5d300e;
+
+  /* Semantic Danger (IUCN CR/EN & System Errors) */
+  --color-danger-50: #fdf1f3;
+  --color-danger-200: #f3b7c0;
+  --color-danger-500: #d24558;
+  --color-danger-600: #b52b3e;
+  --color-danger-700: #911f2f;
+
+  /* Semantic Warning (IUCN VU/NT & System Warnings) */
+  --color-warn-50: #fef8eb;
+  --color-warn-100: #fdebc4;
+  --color-warn-300: #fac977;
+  --color-warn-600: #9a630a;
+
+  /* Blossom Highlight (Non-Error Accent) */
+  --color-blossom-100: #fde4e6;
+  --color-blossom-300: #fda6ab;
+}
+
+:root {
+  color-scheme: light;
 }
 
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
-  @apply bg-stone-50 text-stone-800 antialiased;
+  @apply bg-canvas text-ink antialiased;
+  caret-color: var(--color-coastal-600);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background-color: var(--color-coastal-100);
+  color: var(--color-coastal-800);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-coastal-600);
+  outline-offset: 2px;
+}
+
+/* Browser scrollbar tinted to Botanical Coastal palette */
+* {
+  scrollbar-color: var(--color-border-strong) var(--color-canvas);
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--color-canvas);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 9999px;
+  border: 2px solid var(--color-canvas);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Adaptive Biome Surfaces ===== */
+.nf-biome-stage {
+  transition: background 450ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nf-biome-default {
+  background: linear-gradient(170deg, #dcf0f4 0%, #eaf6ec 34%, #f7f5ee 64%, #f3ebd9 100%);
+}
+
+.nf-biome-forest {
+  background: linear-gradient(170deg, #cde9d7 0%, #e5f5e9 38%, #f1f8f0 68%, #dff0e2 100%);
+}
+
+.nf-biome-savanna {
+  background: linear-gradient(170deg, #fde9bd 0%, #fcf3dc 38%, #f9f5ea 68%, #f2dfc8 100%);
+}
+
+.nf-biome-coastal {
+  background: linear-gradient(170deg, #cfeef4 0%, #e4f6f4 40%, #f2f9f8 68%, #d7efe9 100%);
+}
+
+/* Pause decorative backdrop loops automatically when tab or container is hidden */
+.nf-biome-stage[data-motion-paused="true"] [data-backdrop-layer] * {
+  animation-play-state: paused !important;
+}
+
+/* ===== Living Nature Backdrop Animations (GPU transform & opacity only) ===== */
+@keyframes nf-float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-10px, 12px, 0);
+  }
+}
+
+@keyframes nf-float-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(8px, -12px, 0) rotate(4deg);
+  }
+}
+
+@keyframes nf-sway-slow {
+  0%,
+  100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(3.2deg) translate3d(4px, 6px, 0);
+  }
+}
+
+@keyframes nf-sun-breathe {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes nf-ray-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nf-sunbeam-shimmer {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: translate3d(0, 0, 0) scaleY(0.98);
+  }
+  50% {
+    opacity: 0.52;
+    transform: translate3d(10px, 6px, 0) scaleY(1.04);
+  }
+}
+
+@keyframes nf-cloud-drift {
+  0% {
+    transform: translate3d(-16vw, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(48vw, -6px, 0);
+    opacity: 0.92;
+  }
+  90% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: translate3d(112vw, 2px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes nf-frond-sway {
+  0%,
+  100% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(3.2deg);
+  }
+}
+
+@keyframes nf-frond-sway-alt {
+  0%,
+  100% {
+    transform: rotate(2.8deg);
+  }
+  50% {
+    transform: rotate(-2.6deg);
+  }
+}
+
+@keyframes nf-vine-sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(2.8deg) translate3d(3px, 2px, 0);
+  }
+}
+
+@keyframes nf-glide-arc {
+  0% {
+    transform: translate3d(-10vw, 12px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  48% {
+    transform: translate3d(46vw, -16px, 0) rotate(2deg);
+    opacity: 0.9;
+  }
+  86% {
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate3d(106vw, 6px, 0) rotate(-2deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nf-butterfly-flight-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate3d(28px, -22px, 0) rotate(5deg);
+  }
+  50% {
+    transform: translate3d(52px, 6px, 0) rotate(10deg);
+  }
+  75% {
+    transform: translate3d(20px, 18px, 0) rotate(-10deg);
+  }
+}
+
+@keyframes nf-butterfly-flight-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(7deg);
+  }
+  30% {
+    transform: translate3d(-26px, -18px, 0) rotate(-6deg);
+  }
+  65% {
+    transform: translate3d(-44px, 12px, 0) rotate(-11deg);
+  }
+}
+
+@keyframes nf-wing-flutter {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.32);
+  }
+}
+
+@keyframes nf-firefly-orbit {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  30% {
+    transform: translate3d(14px, -20px, 0) scale(1.15);
+    opacity: 0.95;
+  }
+  60% {
+    transform: translate3d(-10px, -32px, 0) scale(0.95);
+    opacity: 0.55;
+  }
+  85% {
+    transform: translate3d(-16px, -10px, 0) scale(1.1);
+    opacity: 0.88;
+  }
+}
+
+@keyframes nf-particle-rise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.82;
+  }
+  65% {
+    transform: translate3d(12px, -42px, 0) scale(1.04);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-8px, -96px, 0) scale(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes nf-fish-swim-a {
+  0% {
+    transform: translate3d(-12vw, 6px, 0) scaleX(1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  45% {
+    transform: translate3d(42vw, -10px, 0) scaleX(1);
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(105vw, 4px, 0) scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes nf-fish-swim-b {
+  0% {
+    transform: translate3d(106vw, -4px, 0) scaleX(-1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(48vw, 10px, 0) scaleX(-1);
+  }
+  90% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: translate3d(-14vw, -6px, 0) scaleX(-1);
+    opacity: 0;
+  }
+}
+
+@keyframes nf-wave-slide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.nf-float-slow {
+  animation: nf-float-slow 16s ease-in-out infinite;
+}
+
+.nf-float-alt {
+  animation: nf-float-alt 14s ease-in-out infinite;
+}
+
+.nf-sway-slow {
+  transform-origin: top left;
+  animation: nf-sway-slow 12s ease-in-out infinite;
+}
+
+.nf-sun-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nf-sun-breathe 7.5s ease-in-out infinite;
+}
+
+.nf-ray-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nf-ray-spin 54s linear infinite;
+}
+
+.nf-sunbeam-shimmer {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: nf-sunbeam-shimmer 9.5s ease-in-out infinite;
+}
+
+.nf-cloud-drift-slow {
+  animation: nf-cloud-drift 42s linear infinite;
+  animation-delay: -14s;
+}
+
+.nf-cloud-drift-med {
+  animation: nf-cloud-drift 31s linear infinite;
+  animation-delay: -4s;
+}
+
+.nf-cloud-drift-fast {
+  animation: nf-cloud-drift 25s linear infinite;
+  animation-delay: -19s;
+}
+
+.nf-frond-sway {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: nf-frond-sway 6.5s ease-in-out infinite;
+}
+
+.nf-frond-sway-alt {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: nf-frond-sway-alt 8s ease-in-out infinite;
+}
+
+.nf-vine-sway {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: nf-vine-sway 7.2s ease-in-out infinite;
+}
+
+.nf-glide-bird-a {
+  animation: nf-glide-arc 24s linear infinite;
+  animation-delay: -6s;
+}
+
+.nf-glide-bird-b {
+  animation: nf-glide-arc 31s linear infinite;
+  animation-delay: -18s;
+}
+
+.nf-butterfly-a {
+  animation: nf-butterfly-flight-a 8.5s ease-in-out infinite;
+}
+
+.nf-butterfly-b {
+  animation: nf-butterfly-flight-b 9.8s ease-in-out infinite;
+}
+
+.nf-wing-flutter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nf-wing-flutter 0.34s ease-in-out infinite;
+}
+
+.nf-firefly {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nf-firefly-orbit 7.6s ease-in-out infinite;
+}
+
+.nf-particle-rise {
+  animation: nf-particle-rise 8.4s ease-in-out infinite;
+}
+
+.nf-fish-a {
+  animation: nf-fish-swim-a 21s linear infinite;
+  animation-delay: -5s;
+}
+
+.nf-fish-b {
+  animation: nf-fish-swim-b 26s linear infinite;
+  animation-delay: -14s;
+}
+
+.nf-wave-track {
+  animation: nf-wave-slide 18s linear infinite;
+}
+
+.nf-wave-track-slow {
+  animation: nf-wave-slide 28s linear infinite reverse;
+}
+
+/* ===== Soft Page, Dropdown, Drawer & Filter Transitions ===== */
+@keyframes nf-page-enter {
+  from {
+    opacity: 0.9;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nf-dropdown-enter {
+  from {
+    opacity: 0.5;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes nf-drawer-enter {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nf-page-enter {
+  animation: nf-page-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-dropdown-enter {
+  transform-origin: top left;
+  animation: nf-dropdown-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-drawer-enter {
+  animation: nf-drawer-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ===== Flora & Fauna Thematic Entrances + Capped Card Stagger ===== */
+@keyframes nf-flora-enter {
+  from {
+    opacity: 0.85;
+    transform: translate3d(0, 12px, 0) scale(0.985) rotate(-0.6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes nf-fauna-enter {
+  from {
+    opacity: 0.85;
+    transform: translate3d(0, 14px, 0) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.nf-flora-enter {
+  animation: nf-flora-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-fauna-enter {
+  animation: nf-fauna-enter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nf-stagger-card {
+  animation-delay: calc(var(--stagger-i, 0) * 38ms);
+}
+
+/* ===== Non-Flicker Tactile Exploration Cards ===== */
+.nf-card-surface {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.nf-card:hover .nf-card-surface,
+.nf-card:focus-visible .nf-card-surface {
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 12px 24px -10px rgba(55, 110, 80, 0.22);
+}
+
+.nf-card:active .nf-card-surface {
+  transform: translate3d(0, -1px, 0) scale(0.99);
+}
+
+.nf-card-media {
+  transition: transform 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nf-card:hover .nf-card-media,
+.nf-card:focus-visible .nf-card-media {
+  transform: scale(1.045);
+}
+
+/* ===== Cheerful Tactile Micro-Interactions ===== */
+@keyframes nf-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.nf-pop {
+  animation: nf-pop 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes nf-petal-burst {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+  }
+  65% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx), var(--ty), 0) scale(1.05) rotate(var(--rot));
+  }
+}
+
+.nf-petal {
+  position: absolute;
+  width: 9px;
+  height: 12px;
+  border-radius: 70% 70% 70% 10%;
+  background: var(--petal-color, #fda6ab);
+  animation: nf-petal-burst 640ms cubic-bezier(0.16, 1, 0.3, 1) var(--petal-delay, 0ms) both;
+}
+
+.nf-badge-bounce {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nf-badge-bounce:hover {
+  transform: translate3d(0, -1.5px, 0) scale(1.04);
+}
+
+/* ===== Reduced Motion: Preserve State Clarity Without Spatial Motion ===== */
+@media (prefers-reduced-motion: reduce) {
+  .nf-float-slow,
+  .nf-float-alt,
+  .nf-sway-slow,
+  .nf-sun-breathe,
+  .nf-ray-spin,
+  .nf-sunbeam-shimmer,
+  .nf-cloud-drift-slow,
+  .nf-cloud-drift-med,
+  .nf-cloud-drift-fast,
+  .nf-frond-sway,
+  .nf-frond-sway-alt,
+  .nf-vine-sway,
+  .nf-glide-bird-a,
+  .nf-glide-bird-b,
+  .nf-butterfly-a,
+  .nf-butterfly-b,
+  .nf-wing-flutter,
+  .nf-firefly,
+  .nf-particle-rise,
+  .nf-fish-a,
+  .nf-fish-b,
+  .nf-wave-track,
+  .nf-wave-track-slow,
+  .nf-page-enter,
+  .nf-dropdown-enter,
+  .nf-drawer-enter,
+  .nf-flora-enter,
+  .nf-fauna-enter,
+  .nf-pop,
+  .nf-petal {
+    animation: none !important;
+  }
+
+  .nf-petal {
+    display: none;
+  }
+
+  .nf-card:hover .nf-card-surface,
+  .nf-card:focus-visible .nf-card-surface,
+  .nf-card:active .nf-card-surface,
+  .nf-card:hover .nf-card-media,
+  .nf-card:focus-visible .nf-card-media,
+  .nf-badge-bounce:hover {
+    transform: none;
+  }
 }

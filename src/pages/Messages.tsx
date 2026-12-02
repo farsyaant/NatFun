@@ -12,6 +12,7 @@ import { checkSocialEligibility, isMutual, readFollowingList } from "@/lib/socia
 import { fetchProfileCached, displayName, storageRootOf } from "@/lib/profile";
 import { mapLimit } from "@/lib/concurrency";
 import { appConfig } from "@/config/appConfig";
+import { PaperclipIcon } from "@/components/Icons";
 
 interface MutualPeer {
   key: string;
@@ -35,6 +36,7 @@ export default function Messages() {
   const [sent, setSent] = useState<DirectMessage[]>([]);
   const [peers, setPeers] = useState<MutualPeer[]>([]);
   const [active, setActive] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +52,11 @@ export default function Messages() {
   const myWebId = state?.profile.webId ?? "";
   const loadSeq = useRef(0);
 
-  // FR-DM-04: hanya tampilkan pesan & kontak dari mutual aktif (Parent / linkedChild)
   const load = useCallback(async () => {
-    if (!storage || !podPaths) return;
+    if (!storage || !podPaths) {
+      setLoading(false);
+      return;
+    }
     const seq = ++loadSeq.current;
     try {
       const [ibx, snt, following] = await Promise.all([
@@ -97,13 +101,15 @@ export default function Messages() {
       setError(null);
     } catch {
       if (seq === loadSeq.current) setError("Gagal memuat pesan.");
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [storage, podPaths, officialRoot, myWebId]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- fetch data eksternal di mount
     load();
-    const t = setInterval(load, appConfig.messagePollMs); // FR-DM-07
+    const t = setInterval(load, appConfig.messagePollMs);
     return () => clearInterval(t);
   }, [load]);
 
@@ -180,46 +186,82 @@ export default function Messages() {
   };
 
   return (
-    <div className="mx-auto grid h-full max-w-4xl gap-4 p-4 md:grid-cols-[240px_1fr]">
-      <aside className="space-y-2 overflow-auto">
-        <h1 className="text-lg font-bold">Pesan</h1>
-        <p className="text-xs text-stone-400">
-          Hanya mutual. Tidak terenkripsi end-to-end (FR-DM-08).
+    <div className="mx-auto grid max-w-4xl gap-4 p-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[260px_1fr]">
+      <aside className={`space-y-2 overflow-auto ${activePeer ? "hidden md:block" : "block"}`}>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Pesan</h1>
+        <p className="text-xs text-ink-subtle">
+          Hanya kontak yang saling mengikuti. Pesan tidak terenkripsi end-to-end.
         </p>
-        {conversations.map(({ peer, msgs }) => (
-          <button
-            key={peer.key}
-            onClick={() => {
-              setActive(peer.key);
-              setError(null);
-            }}
-            className={`w-full rounded-xl p-3 text-left text-sm ${
-              active === peer.key ? "bg-leaf-100" : "bg-white shadow-sm hover:bg-stone-50"
-            }`}
-          >
-            <p className="font-semibold">{peer.name}</p>
-            <p className="truncate text-xs text-stone-400">
-              {msgs.at(-1)?.content ?? "Mulai percakapan…"}
-            </p>
-          </button>
-        ))}
-        {conversations.length === 0 && (
-          <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-500">
-            Belum ada percakapan. Saling ikuti (mutual) di menu Mengikuti untuk berkirim pesan.
-          </p>
+
+        {loading ? (
+          <div className="space-y-2 pt-1" aria-busy="true">
+            <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
+            <div className="h-16 animate-pulse rounded-xl border border-border bg-surface" />
+          </div>
+        ) : (
+          <>
+            {conversations.map(({ peer, msgs }) => (
+              <button
+                key={peer.key}
+                onClick={() => {
+                  setActive(peer.key);
+                  setError(null);
+                }}
+                className={`w-full rounded-xl border p-3 text-left text-sm transition-colors ${
+                  active === peer.key
+                    ? "border-coastal-500/40 bg-coastal-100 text-coastal-800"
+                    : "border-border bg-surface text-ink hover:bg-surface-subtle"
+                }`}
+              >
+                <p className="font-semibold">{peer.name}</p>
+                <p className={`truncate text-xs ${active === peer.key ? "text-coastal-700" : "text-ink-subtle"}`}>
+                  {msgs.at(-1)?.content ?? "Mulai percakapan…"}
+                </p>
+              </button>
+            ))}
+            {conversations.length === 0 && (
+              <div className="rounded-xl border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+                <p>Belum ada percakapan. Saling ikuti (mutual) di menu Mengikuti untuk berkirim pesan.</p>
+                <Link to="/following" className="mt-2 inline-block font-semibold text-coastal-700 hover:underline">
+                  Kelola Mengikuti →
+                </Link>
+              </div>
+            )}
+          </>
         )}
       </aside>
 
-      <section className="flex flex-col rounded-xl bg-white shadow-sm">
+      <section
+        className={`flex min-h-[360px] flex-col rounded-xl border border-border bg-surface ${
+          activePeer ? "flex" : "hidden md:flex"
+        }`}
+      >
+        {activePeer && (
+          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setActive(null)}
+              className="text-xs font-semibold text-coastal-700 hover:underline md:hidden"
+            >
+              ← Semua percakapan
+            </button>
+            <p className="text-sm font-semibold text-ink">{activePeer.name}</p>
+            <span className="hidden text-xs text-ink-subtle md:inline">Mutual</span>
+          </div>
+        )}
+
         {error && (
-          <p role="alert" className="m-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="m-3 rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
             {error}
           </p>
         )}
         {shareUrl && (
-          <div className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-lg bg-leaf-50 px-3 py-2 text-xs text-leaf-700">
-            <span className="truncate">
-              📎 Membagikan: <strong>{shareLabel ?? shareUrl}</strong>
+          <div className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-lg border border-coastal-200 bg-coastal-50 px-3 py-2 text-xs text-coastal-700">
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <PaperclipIcon className="shrink-0" />
+              <span className="truncate">
+                Membagikan: <strong>{shareLabel ?? shareUrl}</strong>
+              </span>
             </span>
             <button
               type="button"
@@ -231,8 +273,8 @@ export default function Messages() {
           </div>
         )}
         {!activePeer ? (
-          <p className="m-auto text-stone-400">
-            {shareUrl ? "Pilih mutual untuk membagikan entri ini." : "Pilih percakapan."}
+          <p className="m-auto p-6 text-center text-sm text-ink-subtle">
+            {shareUrl ? "Pilih mutual untuk membagikan entri ini." : "Pilih percakapan untuk mulai berkirim pesan."}
           </p>
         ) : (
           <>
@@ -243,20 +285,21 @@ export default function Messages() {
                 return (
                   <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div
-                      className={`max-w-[70%] rounded-2xl px-3 py-2 text-sm ${
-                        mine ? "bg-leaf-600 text-white" : "bg-stone-100"
+                      className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${
+                        mine ? "bg-coastal-600 text-white" : "bg-surface-subtle text-ink"
                       }`}
                     >
                       <p className="whitespace-pre-wrap break-words">{m.content}</p>
                       {m.attachment && entryId && (
                         <Link
                           to={`/entry/${encodeURIComponent(entryId)}`}
-                          className="mt-1 block text-xs underline opacity-80"
+                          className="mt-1 inline-flex items-center gap-1 text-xs underline opacity-90 hover:opacity-100"
                         >
-                          📎 lihat entri
+                          <PaperclipIcon className="h-3 w-3 shrink-0" />
+                          <span>lihat entri</span>
                         </Link>
                       )}
-                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] opacity-60">
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] tabular-nums opacity-75">
                         <span>{new Date(m.published).toLocaleTimeString("id-ID")}</span>
                         {m.source === "inbox" && (
                           <button
@@ -274,20 +317,20 @@ export default function Messages() {
                 );
               })}
             </div>
-            <div className="flex gap-2 border-t border-stone-200 p-3">
+            <div className="flex gap-2 border-t border-border p-3">
               <input
                 value={text}
                 maxLength={appConfig.messageMaxLength}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void send()}
                 placeholder="Tulis pesan…"
-                className="flex-1 rounded-md border border-stone-300 px-3 py-2 text-sm"
+                className="flex-1 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
               />
               <button
                 type="button"
                 onClick={() => void send()}
                 disabled={sending || !text.trim()}
-                className="rounded-md bg-leaf-600 px-4 text-sm font-semibold text-white hover:bg-leaf-700 disabled:opacity-50"
+                className="min-h-[40px] rounded-md bg-coastal-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
               >
                 {sending ? "Mengirim…" : "Kirim"}
               </button>

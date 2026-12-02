@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { fetchImageBlob } from "@/lib/imageCache";
+import { ImageOffIcon } from "@/components/Icons";
 
 /**
  * <img> untuk resource Pod yang terproteksi (acl:AuthenticatedAgent read).
@@ -54,8 +55,27 @@ export default function AuthImage({ src, alt, className, ...rest }: AuthImagePro
     };
   }, [src]);
 
-  if (failed) return null;
-  if (loading) return <div className={className} aria-busy="true" data-testid="authimg-loading" />;
+  if (failed) {
+    if (!src) return null;
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="authimg-fallback"
+        className={`flex items-center justify-center bg-surface-subtle text-ink-subtle ${className ?? ""}`}
+      >
+        <ImageOffIcon className="h-6 w-6 opacity-60" />
+      </div>
+    );
+  }
+  if (loading) {
+    return (
+      <div
+        aria-busy="true"
+        data-testid="authimg-loading"
+        className={`animate-pulse bg-surface-subtle ${className ?? ""}`}
+      />
+    );
+  }
   if (!objectUrl) return null;
   return <img src={objectUrl} alt={alt} className={className} {...rest} />;
 }

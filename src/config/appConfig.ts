@@ -14,10 +14,14 @@ export const appConfig = {
   idpPresets: [
     { label: "solidcommunity.net", url: "https://solidcommunity.net/" },
     { label: "inrupt.net", url: "https://inrupt.net/" },
-    {
-      label: "CSS Lokal (dev)",
-      url: import.meta.env.VITE_NATFUN_LOCAL_IDP ?? "http://localhost:3000/",
-    },
+    ...(import.meta.env.DEV
+      ? [
+          {
+            label: "CSS Lokal (dev)",
+            url: import.meta.env.VITE_NATFUN_LOCAL_IDP ?? "http://localhost:3000/",
+          },
+        ]
+      : []),
   ],
 
   // FR-UPL-01

@@ -19,6 +19,7 @@ export default function Family() {
   const [webId, setWebId] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const [linkState, setLinkState] = useState<LinkState | null>(null);
@@ -32,7 +33,10 @@ export default function Family() {
   const role = state?.role;
 
   const load = useCallback(async () => {
-    if (!state?.podPaths || !state.officialRoot) return;
+    if (!state?.podPaths || !state.officialRoot) {
+      setLoading(false);
+      return;
+    }
     try {
       if (role === "Child") {
         const ls = await getMyLinkState(state.profile.webId, state.podPaths, state.officialRoot);
@@ -55,6 +59,8 @@ export default function Family() {
       }
     } catch {
       setError("Gagal memuat data keluarga.");
+    } finally {
+      setLoading(false);
     }
   }, [state, role]);
 
@@ -128,32 +134,42 @@ export default function Family() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 p-4" aria-busy="true">
+        <div className="h-7 w-32 animate-pulse rounded bg-surface-subtle" />
+        <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
+        <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
+      </div>
+    );
+  }
+
   if (role === "Parent") {
     return (
       <div className="mx-auto max-w-xl space-y-6 p-4">
-        <h1 className="text-xl font-bold">Keluarga</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
 
         <section className="space-y-3">
-          <h2 className="font-semibold">Permintaan masuk ({incoming.length})</h2>
+          <h2 className="font-semibold text-ink tabular-nums">Permintaan masuk ({incoming.length})</h2>
           {incoming.map((r) => (
-            <div key={r.linkId} className="rounded-xl bg-white p-4 shadow-sm">
-              <p className="text-sm">
+            <div key={r.linkId} className="rounded-xl border border-border bg-surface p-4">
+              <p className="text-sm text-ink">
                 <strong>{names[r.childWebId] ?? r.childWebId}</strong> meminta ditautkan sebagai anak
                 Anda.
               </p>
-              <p className="mt-1 break-all text-xs text-stone-400">{r.childWebId}</p>
+              <p className="mt-1 break-all text-xs text-ink-subtle">{r.childWebId}</p>
               <div className="mt-3 flex gap-2">
                 <button
                   disabled={busy}
                   onClick={() => decide(r, "accepted")}
-                  className="rounded-md bg-leaf-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                  className="min-h-[38px] rounded-md bg-coastal-600 px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
                 >
                   Terima
                 </button>
                 <button
                   disabled={busy}
                   onClick={() => decide(r, "declined")}
-                  className="rounded-md border border-stone-300 px-4 py-1.5 text-sm disabled:opacity-50"
+                  className="min-h-[38px] rounded-md border border-border-strong bg-surface px-4 py-1.5 text-sm text-ink transition-colors hover:bg-surface-subtle disabled:opacity-50"
                 >
                   Tolak
                 </button>
@@ -161,35 +177,37 @@ export default function Family() {
             </div>
           ))}
           {incoming.length === 0 && (
-            <p className="rounded-lg bg-stone-100 p-4 text-stone-500">Tidak ada permintaan masuk.</p>
+            <p className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+              Tidak ada permintaan masuk.
+            </p>
           )}
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-semibold">Anak terhubung ({children.length})</h2>
+          <h2 className="font-semibold text-ink tabular-nums">Anak terhubung ({children.length})</h2>
           <ul className="space-y-2">
             {children.map((c) => (
               <li
                 key={c.linkId}
-                className="flex items-center justify-between rounded-xl bg-white p-3 text-sm shadow-sm"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 text-sm"
               >
-                <div>
-                  <p className="font-semibold">{names[c.childWebId] ?? c.childWebId}</p>
-                  <p className="break-all text-xs text-stone-400">{c.childWebId}</p>
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">{names[c.childWebId] ?? c.childWebId}</p>
+                  <p className="break-all text-xs text-ink-subtle">{c.childWebId}</p>
                 </div>
                 {confirmingLinkId === c.linkId ? (
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 gap-2">
                     <button
                       disabled={busy}
                       onClick={() => disconnect(c)}
-                      className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                      className="min-h-[36px] rounded-md bg-danger-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
                     >
                       Yakin putus?
                     </button>
                     <button
                       disabled={busy}
                       onClick={() => setConfirmingLinkId(null)}
-                      className="rounded-md border border-stone-300 px-3 py-1.5 text-xs disabled:opacity-50"
+                      className="min-h-[36px] rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink hover:bg-surface-subtle disabled:opacity-50"
                     >
                       Batal
                     </button>
@@ -198,7 +216,7 @@ export default function Family() {
                   <button
                     disabled={busy}
                     onClick={() => setConfirmingLinkId(c.linkId)}
-                    className="rounded-md border border-red-300 px-3 py-1.5 text-xs text-red-700 disabled:opacity-50"
+                    className="min-h-[36px] shrink-0 rounded-md border border-danger-200 px-3 py-1.5 text-xs font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50"
                   >
                     Putus tautan
                   </button>
@@ -206,17 +224,23 @@ export default function Family() {
               </li>
             ))}
             {children.length === 0 && (
-              <li className="rounded-lg bg-stone-100 p-4 text-stone-500">Belum ada anak terhubung.</li>
+              <li className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink-muted">
+                Belum ada anak terhubung.
+              </li>
             )}
           </ul>
         </section>
 
         {error && (
-          <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
             {error}
           </p>
         )}
-        {msg && <p className="rounded bg-leaf-50 p-3 text-sm text-leaf-700">{msg}</p>}
+        {msg && (
+          <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-3 text-sm text-coastal-700">
+            {msg}
+          </p>
+        )}
       </div>
     );
   }
@@ -225,12 +249,12 @@ export default function Family() {
   if (state?.parentWebId) {
     return (
       <div className="mx-auto max-w-xl space-y-4 p-4">
-        <h1 className="text-xl font-bold">Keluarga</h1>
-        <p className="rounded-lg bg-leaf-50 p-4 text-sm text-leaf-700">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
           Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
         </p>
-        <p className="text-sm text-stone-500">Hanya parent yang dapat memutus tautan ini.</p>
-        <p className="text-sm text-stone-500">
+        <p className="max-w-[65ch] text-sm text-ink-muted">Hanya parent yang dapat memutus tautan ini.</p>
+        <p className="max-w-[65ch] text-sm text-ink-muted">
           Parent Anda dapat melihat suka, komentar, dan chat Anda.
         </p>
       </div>
@@ -241,22 +265,22 @@ export default function Family() {
 
   return (
     <div className="mx-auto max-w-xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">Keluarga</h1>
-      <p className="text-sm text-stone-500">
+      <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+      <p className="max-w-[65ch] text-sm text-ink-muted">
         Tautkan diri Anda ke WebID Parent. Sebelum tertaut, Anda hanya dapat{" "}
-        <strong>membaca</strong> katalog — tidak bisa mengunggah, menyukai, berkomentar, mengikuti,
+        <strong className="text-ink">membaca</strong> katalog — tidak bisa mengunggah, menyukai, berkomentar, mengikuti,
         atau berkirim pesan.
       </p>
 
       {status === "pending" && (
-        <div className="rounded-xl bg-white p-4 shadow-sm">
-          <p className="text-sm">
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <p className="text-sm text-ink">
             Menunggu persetujuan <strong>{parentName ?? linkState?.link?.parentWebId}</strong>.
           </p>
           <button
             disabled={busy}
             onClick={cancel}
-            className="mt-3 rounded-md border border-stone-300 px-4 py-1.5 text-sm disabled:opacity-50"
+            className="mt-3 min-h-[38px] rounded-md border border-border-strong bg-surface px-4 py-1.5 text-sm text-ink hover:bg-surface-subtle disabled:opacity-50"
           >
             Batalkan
           </button>
@@ -264,18 +288,18 @@ export default function Family() {
       )}
 
       {status === "accepted" && (
-        <p className="rounded-lg bg-leaf-50 p-4 text-sm text-leaf-700">
+        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
           Disetujui — keluar lalu masuk lagi agar tautan aktif.
         </p>
       )}
 
       {status === "revoked" && (
         <div className="space-y-1">
-          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="rounded-lg border border-warn-300 bg-warn-50 p-3 text-sm text-bark-700">
             Tautan dengan <strong>{parentName ?? linkState?.link?.parentWebId}</strong> diputus oleh
             parent. Anda dapat mengajukan tautan baru.
           </p>
-          <p className="text-xs text-stone-400">
+          <p className="text-xs text-ink-subtle">
             Akses parent lama untuk membaca pesan Anda akan berakhir saat Anda login berikutnya.
           </p>
         </div>
@@ -284,23 +308,23 @@ export default function Family() {
       {(status === "none" || status === "declined" || status === "revoked") && (
         <>
           {status === "declined" && (
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p className="rounded-lg border border-warn-300 bg-warn-50 p-3 text-sm text-bark-700">
               Permintaan sebelumnya ditolak. Anda dapat mengajukan lagi.
             </p>
           )}
-          <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-            <label className="block text-sm font-semibold">
+          <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-surface p-4">
+            <label className="block text-sm font-semibold text-ink">
               WebID Parent
               <input
                 value={webId}
                 onChange={(e) => setWebId(e.target.value)}
                 placeholder="https://parent.solidcommunity.net/profile/card#me"
-                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm font-normal"
+                className="mt-1 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink placeholder:text-ink-subtle"
               />
             </label>
             <button
               disabled={busy}
-              className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-semibold text-white hover:bg-leaf-700 disabled:opacity-50"
+              className="min-h-[40px] rounded-lg bg-coastal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
             >
               Kirim permintaan
             </button>
@@ -309,11 +333,15 @@ export default function Family() {
       )}
 
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
           {error}
         </p>
       )}
-      {msg && <p className="rounded bg-leaf-50 p-3 text-sm text-leaf-700">{msg}</p>}
+      {msg && (
+        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-3 text-sm text-coastal-700">
+          {msg}
+        </p>
+      )}
     </div>
   );
 }

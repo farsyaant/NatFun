@@ -16,8 +16,13 @@ import {
 import { fetchProfile, displayName, storageRootOf } from "@/lib/profile";
 import { followUser, unfollowUser, isFollowing } from "@/lib/social";
 import { natfunRoot } from "@/lib/podInit";
-import { appConfig, licenses } from "@/config/appConfig";
+import { appConfig, licenses, statusLabels } from "@/config/appConfig";
 import StatusBadge from "@/components/StatusBadge";
+import KingdomBadge from "@/components/KingdomBadge";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
+import PetalBurst from "@/components/PetalBurst";
+import { ChatIcon, HeartIcon, UserIcon } from "@/components/Icons";
+import { resolveBiome } from "@/lib/biomeTheme";
 import type { UserPodPaths } from "@/lib/podInit";
 import { can, assertCan } from "@/lib/permissions";
 
@@ -40,6 +45,8 @@ export default function EntryDetail() {
   const [commentText, setCommentText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [likeBurst, setLikeBurst] = useState(0);
+  const [commentBurst, setCommentBurst] = useState(0);
 
   const actor = state ? { role: state.role, parentWebId: state.parentWebId } : null;
   const canLike = can(actor, "like");
@@ -79,7 +86,6 @@ export default function EntryDetail() {
       setLikes(vi.likes);
       setComments(vi.comments);
 
-      // D5: pemilik entri membersihkan stale refs otomatis saat membuka halaman
       const rawCreator = doc["dcterms:creator"];
       const creatorId =
         rawCreator && typeof rawCreator === "object"
@@ -92,8 +98,6 @@ export default function EntryDetail() {
       if (canLike && state.podPaths) {
         const mine = await findMyLike(state.profile.webId, state.podPaths, url);
         setMyLikeUrl(mine);
-        // SOC-01: status follow pemilik (hanya bila pemilik bukan diri sendiri
-        // dan bukan Admin — SOC-04: hanya Parent yang bisa diikuti)
         const ownerBase = entry.ownerWebId.split("#")[0];
         const adminBase = appConfig.adminWebId.split("#")[0];
         if (canFollow && ownerBase !== state.profile.webId.split("#")[0] && ownerBase !== adminBase) {
@@ -118,6 +122,7 @@ export default function EntryDetail() {
     try {
       assertCan(actor, "like");
       await likeEntry(state.profile.webId, state.podPaths, obsUrl, owner.paths);
+      setLikeBurst((n) => n + 1);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyukai.");
@@ -148,6 +153,7 @@ export default function EntryDetail() {
       assertCan(actor, "comment");
       await commentEntry(state.profile.webId, state.podPaths, obsUrl, owner.paths, commentText.trim());
       setCommentText("");
+      setCommentBurst((n) => n + 1);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal berkomentar.");
@@ -202,9 +208,33 @@ export default function EntryDetail() {
   };
 
   if (error && !obs) {
-    return <p className="mx-auto max-w-xl p-8 text-center text-red-600">{error}</p>;
+    return (
+      <div className="mx-auto max-w-xl space-y-4 p-8 text-center">
+        <p role="alert" className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700">
+          {error}
+        </p>
+        <Link to="/browse" className="inline-block text-sm font-semibold text-coastal-700 hover:underline">
+          ← Kembali ke katalog
+        </Link>
+      </div>
+    );
   }
-  if (!obs) return <p className="p-8 text-center text-stone-400">Memuat…</p>;
+
+  if (!obs) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 p-4" aria-busy="true">
+        <p className="sr-only">Memuat…</p>
+        <div className="h-4 w-36 animate-pulse rounded bg-surface-subtle" />
+        <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+          <div className="h-72 animate-pulse bg-surface-subtle" />
+          <div className="space-y-3 p-5">
+            <div className="h-7 w-1/3 animate-pulse rounded bg-surface-subtle" />
+            <div className="h-4 w-1/4 animate-pulse rounded bg-surface-subtle" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const val = (k: string): string => {
     let v: unknown = obs[k];
@@ -215,175 +245,235 @@ export default function EntryDetail() {
     }
     return String(v ?? "");
   };
+
+  const kingdomVal = val("dwc:kingdom");
+  const habitatVal = val("natfun:habitat");
+  const entryBiome = resolveBiome(kingdomVal, habitatVal);
+  const entryAnimCls = kingdomVal === "Plantae" ? "nf-flora-enter" : "nf-fauna-enter";
+  const statusCode = val("natfun:conservationStatus");
   const licenseId = licenses.find((l) => l.url === val("dcterms:license"))?.id ?? val("dcterms:license");
   const img = val("schema:image") ? new URL(val("schema:image"), obsUrl!).toString() : "";
   const creatorId = val("dcterms:creator");
-  const isMyEntry =
-    !!obsUrl && state?.profile.webId.split("#")[0] === creatorId.split("#")[0];
+  const isMyEntry = !!obsUrl && state?.profile.webId.split("#")[0] === creatorId.split("#")[0];
+  const ownerHost = (() => {
+    try {
+      return new URL(owner?.profile.webId ?? creatorId).host;
+    } catch {
+      return "";
+    }
+  })();
 
   return (
-    <div className="mx-auto max-w-4xl p-4">
-      <Link to="/browse" className="text-sm text-leaf-600 hover:underline">
-        ← Kembali ke katalog
-      </Link>
-      <div className="mt-3 overflow-hidden rounded-2xl bg-white shadow-sm">
-        {img && (
-          <AuthImage src={img} alt={val("dwc:vernacularName")} className="max-h-96 w-full object-contain bg-stone-900" />
-        )}
-        <div className="p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold">{val("dwc:vernacularName")}</h1>
-              <p className="italic text-stone-500">{val("dwc:scientificName")}</p>
-            </div>
-            <StatusBadge code={val("natfun:conservationStatus")} />
-          </div>
+    <BiomeBackdrop biome={entryBiome}>
+      <div className="mx-auto max-w-4xl p-4 pb-10">
+        <Link to="/browse" className="inline-flex min-h-[36px] items-center text-sm font-medium text-coastal-700 hover:underline">
+          ← Kembali ke katalog
+        </Link>
 
-          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <Row k="Kingdom" v={val("dwc:kingdom")} />
-            <Row k="Kelas" v={val("dwc:class")} />
-            <Row k="Famili" v={val("dwc:family")} />
-            <Row k="Provinsi" v={val("natfun:province")} />
-            <Row k="Habitat" v={val("natfun:habitat")} />
-            <Row k="Lisensi" v={licenseId} />
-            <Row
-              k="Pemilik"
-              v={
-                owner ? (
-                  <span>
-                    {displayName({ ...owner.profile, storage: null })}{" "}
-                    <span className="text-xs text-stone-400">({owner.profile.webId})</span>
-                  </span>
-                ) : (
-                  creatorId
-                )
-              }
+        <article className={`${entryAnimCls} mt-2 overflow-hidden rounded-2xl border border-border bg-surface`}>
+          {img && (
+            <AuthImage
+              src={img}
+              alt={val("dwc:vernacularName")}
+              className="max-h-[440px] w-full border-b border-border bg-surface-subtle object-contain"
             />
-          </dl>
-
-          {canLike && (
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              {myLikeUrl ? (
-                <button
-                  disabled={busy}
-                  onClick={doUnlike}
-                  className="rounded-full bg-leaf-600 px-4 py-2 text-sm font-semibold text-white hover:bg-leaf-700"
-                >
-                  ❤️ Disukai ({likes.length}) — batal
-                </button>
-              ) : (
-                <button
-                  disabled={busy}
-                  onClick={doLike}
-                  className="rounded-full border border-leaf-600 px-4 py-2 text-sm font-semibold text-leaf-700 hover:bg-leaf-50"
-                >
-                  🤍 Suka ({likes.length})
-                </button>
-              )}
-              {/* SOC-01: ikuti pemilik entri (FR-SOC-01: discoverable through
-                  catalog entry owners) — disembunyikan untuk entri sendiri dan
-                  entri milik Admin (SOC-04: hanya Parent yang bisa diikuti) */}
-              {owner && followingOwner !== null && (
-                followingOwner ? (
-                  <button
-                    disabled={busy}
-                    onClick={doUnfollowOwner}
-                    className="rounded-full bg-stone-100 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-200"
-                  >
-                    👤 Mengikuti pemilik — berhenti
-                  </button>
-                ) : (
-                  <button
-                    disabled={busy}
-                    onClick={doFollowOwner}
-                    className="rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
-                  >
-                    👤 Ikuti pemilik
-                  </button>
-                )
-              )}
-              {canChat && obsUrl && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate("/messages", {
-                      state: { shareUrl: obsUrl, shareLabel: val("dwc:vernacularName") },
-                    })
-                  }
-                  className="rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
-                >
-                  💬 Bagikan ke mutual
-                </button>
-              )}
-            </div>
           )}
-      {!canLike && (
-        <p className="mt-4 text-sm text-stone-500">
-          ❤️ {likes.length} suka
-        {state?.role === "Child" &&
-          " · Tautkan akunmu ke orang tua di menu Keluarga untuk menyukai dan berkomentar."}
-        </p>
-      )}
-        </div>
-      </div>
 
-      <div className="mt-4 rounded-2xl bg-white p-5 shadow-sm">
-        <h2 className="font-semibold">Komentar ({comments.length})</h2>
-        {error && obs && (
-          <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        {canComment && (
-          <div className="mt-3 flex gap-2">
-            <input
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              maxLength={500}
-              placeholder="Tulis komentar (maks 500 karakter)…"
-              className="flex-1 rounded-md border border-stone-300 px-3 py-2 text-sm"
-            />
-            <button
-              disabled={busy || !commentText.trim()}
-              onClick={doComment}
-              className="rounded-md bg-leaf-600 px-4 text-sm font-semibold text-white hover:bg-leaf-700 disabled:opacity-50"
-            >
-              Kirim
-            </button>
-          </div>
-        )}
-        <ul className="mt-4 space-y-3">
-          {comments.map((c) => (
-            <li key={c.refUrl} className="rounded-lg bg-stone-50 p-3 text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <p className="whitespace-pre-wrap break-words">{c.content}</p>
-                {isMyEntry && (
+          <div className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  {val("dwc:vernacularName")}
+                </h1>
+                <p className="mt-0.5 italic text-ink-muted">{val("dwc:scientificName")}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <KingdomBadge kingdom={kingdomVal} />
+                <div className="inline-flex items-center gap-1.5">
+                  <StatusBadge code={statusCode} />
+                  {statusLabels[statusCode] && (
+                    <span className="text-xs font-medium text-ink-muted">{statusLabels[statusCode]}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-3">
+              <Row k="Kingdom" v={kingdomVal} />
+              <Row k="Kelas" v={val("dwc:class")} />
+              <Row k="Famili" v={val("dwc:family")} />
+              <Row k="Provinsi" v={val("natfun:province")} />
+              <Row k="Habitat" v={habitatVal} />
+              <Row k="Lisensi" v={licenseId} />
+              <Row
+                k="Kontributor"
+                v={
+                  owner ? (
+                    <span title={owner.profile.webId}>
+                      {displayName({ ...owner.profile, storage: null })}
+                      {ownerHost && (
+                        <span className="ml-1 text-xs text-ink-subtle">({ownerHost})</span>
+                      )}
+                    </span>
+                  ) : (
+                    creatorId
+                  )
+                }
+              />
+            </dl>
+
+            {canLike && (
+              <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-border pt-4">
+                {myLikeUrl ? (
                   <button
-                    title="Sembunyikan komentar"
-                    onClick={() => hideComment(c.refUrl)}
-                    className="text-xs text-stone-400 hover:text-red-600"
+                    disabled={busy}
+                    onClick={doUnlike}
+                    className={`relative inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-blossom-300 px-4 py-2 text-sm font-semibold text-bark-700 tabular-nums transition-all hover:bg-blossom-300/85 active:scale-95 disabled:opacity-50 ${likeBurst > 0 ? "nf-pop" : ""}`}
                   >
-                    ✕ sembunyikan
+                    <PetalBurst burstKey={likeBurst} />
+                    <HeartIcon filled />
+                    <span>Disukai ({likes.length}) — batal</span>
+                  </button>
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={doLike}
+                    className="relative inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink tabular-nums transition-all hover:border-blossom-300 hover:bg-blossom-100 active:scale-95 disabled:opacity-50"
+                  >
+                    <PetalBurst burstKey={likeBurst} />
+                    <HeartIcon />
+                    <span>Suka ({likes.length})</span>
+                  </button>
+                )}
+
+                {owner && followingOwner !== null && (
+                  followingOwner ? (
+                    <button
+                      disabled={busy}
+                      onClick={doUnfollowOwner}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-coastal-100 px-4 py-2 text-sm font-semibold text-coastal-800 transition-all hover:bg-coastal-200/70 active:scale-95 disabled:opacity-50"
+                    >
+                      <UserIcon />
+                      <span>Mengikuti pemilik — berhenti</span>
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      onClick={doFollowOwner}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition-all hover:bg-surface-subtle active:scale-95 disabled:opacity-50"
+                    >
+                      <UserIcon />
+                      <span>Ikuti pemilik</span>
+                    </button>
+                  )
+                )}
+
+                {canChat && obsUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate("/messages", {
+                        state: { shareUrl: obsUrl, shareLabel: val("dwc:vernacularName") },
+                      })
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition-all hover:bg-surface-subtle active:scale-95"
+                  >
+                    <ChatIcon />
+                    <span>Bagikan ke mutual</span>
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-xs text-stone-400">
-                {c.actor.split("/")[2]} · {new Date(c.published).toLocaleString("id-ID")}
+            )}
+
+            {!canLike && (
+              <p className="mt-5 flex items-center gap-1.5 border-t border-border pt-4 text-sm text-ink-muted tabular-nums">
+                <HeartIcon filled className="h-4 w-4 text-bark-600" />
+                <span>
+                  {likes.length} suka
+                  {state?.role === "Child" && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <Link to="/family" className="font-medium text-coastal-700 hover:underline">
+                        Tautkan akun ke orang tua di menu Keluarga
+                      </Link>{" "}
+                      untuk menyukai dan berkomentar.
+                    </>
+                  )}
+                </span>
               </p>
-            </li>
-          ))}
-          {comments.length === 0 && <li className="text-sm text-stone-400">Belum ada komentar.</li>}
-        </ul>
+            )}
+          </div>
+        </article>
+
+        <section className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6">
+          <h2 className="font-semibold text-ink tabular-nums">Komentar ({comments.length})</h2>
+          {error && obs && (
+            <p role="alert" className="mt-3 rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
+              {error}
+            </p>
+          )}
+          {canComment && (
+            <div className="mt-3 space-y-1.5">
+              <div className="flex gap-2">
+                <input
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && commentText.trim() && !busy) {
+                      e.preventDefault();
+                      void doComment();
+                    }
+                  }}
+                  maxLength={500}
+                  placeholder="Tulis komentar (maks 500 karakter)…"
+                  className="flex-1 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+                />
+                <button
+                  disabled={busy || !commentText.trim()}
+                  onClick={doComment}
+                  className="relative min-h-[40px] rounded-md bg-coastal-600 px-4 text-sm font-semibold text-white transition-all hover:bg-coastal-700 active:scale-95 disabled:opacity-50"
+                >
+                  <PetalBurst burstKey={commentBurst} />
+                  Kirim
+                </button>
+              </div>
+              <p className="text-right text-xs text-ink-subtle tabular-nums">{commentText.length}/500</p>
+            </div>
+          )}
+          <ul className="mt-4 space-y-3">
+            {comments.map((c) => (
+              <li key={c.refUrl} className="rounded-lg border border-border/70 bg-canvas p-3.5 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="max-w-[65ch] whitespace-pre-wrap break-words text-ink">{c.content}</p>
+                  {isMyEntry && (
+                    <button
+                      title="Sembunyikan komentar"
+                      onClick={() => hideComment(c.refUrl)}
+                      className="min-h-[32px] shrink-0 rounded px-2 py-1 text-xs text-ink-subtle hover:bg-danger-50 hover:text-danger-600"
+                    >
+                      ✕ sembunyikan
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-subtle tabular-nums">
+                  {c.actor.split("/")[2]} · {new Date(c.published).toLocaleString("id-ID")}
+                </p>
+              </li>
+            ))}
+            {comments.length === 0 && <li className="text-sm text-ink-subtle">Belum ada komentar.</li>}
+          </ul>
+        </section>
       </div>
-    </div>
+    </BiomeBackdrop>
   );
 }
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-stone-400">{k}</dt>
-      <dd className="break-words">{v}</dd>
+      <dt className="text-xs font-medium uppercase tracking-wide text-ink-subtle">{k}</dt>
+      <dd className="mt-0.5 break-words text-ink">{v}</dd>
     </div>
   );
 }

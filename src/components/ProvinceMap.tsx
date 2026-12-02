@@ -146,7 +146,7 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
           </g>
         </svg>
 
-        <div ref={tipRef} className={`pm-tip${cur !== null ? " show" : ""}`} role="status">
+        <div ref={tipRef} className={`pm-tip${cur !== null ? " show" : ""}`} aria-hidden="true">
           {shown && detail && <Tip name={shown.name} color={shown.fill} d={detail} total={counts[shown.name]} />}
         </div>
       </div>
@@ -272,23 +272,45 @@ export default function ProvinceMap(props: Props) {
 
 function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     closeRef.current?.focus();
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
+      prevFocus?.focus?.();
     };
   }, [onClose]);
 
   return createPortal(
     <div
+      ref={modalRef}
       className="pm-modal pm-root"
       role="dialog"
       aria-modal="true"

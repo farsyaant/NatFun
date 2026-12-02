@@ -24,7 +24,7 @@ function Gate({
   action?: Action | Action[];
 }) {
   const { ready, session, state } = useAuth();
-  if (!ready) return <p className="p-8 text-center text-stone-400">Memuat sesi…</p>;
+  if (!ready) return <p className="p-8 text-center text-ink-muted">Memuat sesi…</p>;
   if (!session.info.isLoggedIn || !state) return <Navigate to="/" replace />;
   const actions = action === undefined ? [] : Array.isArray(action) ? action : [action];
   const actor = { role: state.role, parentWebId: state.parentWebId };
