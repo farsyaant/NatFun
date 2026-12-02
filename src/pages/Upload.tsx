@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { uploadObservation, submitForReview } from "@/lib/observations";
-import { addCatalogEntry } from "@/lib/catalog";
+import { syncCatalogEntry } from "@/lib/catalog";
+import BiomeBackdrop from "@/components/BiomeBackdrop";
+import { BIOME_META, getHabitatProfile, inferReasonableHabitat, resolveBiome } from "@/lib/biomeTheme";
 import {
   appConfig,
   provinces,
   habitats,
   conservationStatuses,
+  statusLabels,
   licenses,
   kingdoms,
 } from "@/config/appConfig";
@@ -33,8 +36,26 @@ export default function Upload() {
   const [ownWork, setOwnWork] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [habitatHint, setHabitatHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const activeBiome = resolveBiome(form.kingdom, form.habitat);
+  const biomeMeta = BIOME_META[activeBiome];
+  const habitatProfile = getHabitatProfile(form.habitat);
+
+  const suggestHabitat = () => {
+    const res = inferReasonableHabitat({
+      localName: form.localName,
+      scientificName: form.scientificName,
+      kingdom: form.kingdom,
+      taxonClass: form.taxonClass,
+      family: form.family,
+      province: form.province,
+    });
+    setForm((f) => ({ ...f, habitat: res.habitat }));
+    setHabitatHint(`Disarankan ${res.habitat}: ${res.reason}`);
+  };
 
   const handleFileChange = (nextFile: File | null) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -54,8 +75,10 @@ export default function Upload() {
     };
   }, []);
 
-  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    if (k === "habitat") setHabitatHint(null);
     setForm((f) => ({ ...f, [k]: e.target.value }));
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,11 +116,8 @@ export default function Upload() {
           thumbnailUrl: res.thumbUrl,
           approvedAt: new Date().toISOString(),
         };
-        await addCatalogEntry(state.officialRoot!, state.catalog, entry);
-        refreshCatalog({
-          ...state.catalog,
-          items: [...state.catalog.items, entry],
-        });
+        const updated = await syncCatalogEntry(state.officialRoot!, state.catalog, entry);
+        refreshCatalog(updated);
         setMsg("Entri resmi dipublikasikan ke katalog.");
       } else {
         await submitForReview(state.officialRoot!, res.observationUrl, state.profile.webId);
@@ -105,6 +125,7 @@ export default function Upload() {
       }
       handleFileChange(null);
       setForm({ ...empty });
+      setHabitatHint(null);
       setOwnWork(false);
       navTimer.current = setTimeout(() => navigate("/submissions"), 1500);
     } catch (err) {
@@ -115,15 +136,25 @@ export default function Upload() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Unggah Observasi</h1>
-        <Link to="/submissions" className="text-sm font-medium text-coastal-700 hover:underline">
-          Lihat kirimanku →
-        </Link>
-      </div>
+    <BiomeBackdrop biome={activeBiome}>
+      <div className="mx-auto max-w-2xl p-4 pb-10">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Unggah Observasi</h1>
+            {form.habitat && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
+              >
+                Tema: {biomeMeta.label}
+              </span>
+            )}
+          </div>
+          <Link to="/submissions" className="text-sm font-medium text-coastal-700 hover:underline">
+            Lihat kirimanku →
+          </Link>
+        </div>
 
-      <form onSubmit={submit} className="space-y-5 rounded-2xl border border-border bg-surface p-6">
+        <form onSubmit={submit} className={`space-y-5 rounded-2xl border p-6 ${biomeMeta.panelClass}`}>
         <p className="max-w-[65ch] text-sm text-ink-muted">
           Foto disimpan di <strong className="text-ink">Pod pribadi Anda</strong>. Metadata lokasi
           (EXIF/GPS) dihapus otomatis sebelum diunggah, lalu diperiksa moderator sebelum tampil di katalog.
@@ -153,12 +184,32 @@ export default function Upload() {
           <Field label="Kelas *" value={form.taxonClass} onChange={set("taxonClass")} placeholder="Mammalia, Aves, …" />
           <Field label="Famili *" value={form.family} onChange={set("family")} placeholder="Hominidae, …" />
           <Sel label="Provinsi *" value={form.province} onChange={set("province")} options={provinces} />
-          <Sel label="Habitat *" value={form.habitat} onChange={set("habitat")} options={habitats} />
+          <div className="space-y-1.5">
+            <Sel label="Habitat *" value={form.habitat} onChange={set("habitat")} options={habitats} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={suggestHabitat}
+                className="min-h-[36px] rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface-subtle"
+              >
+                Sarankan habitat otomatis
+              </button>
+              {form.habitat && habitatProfile && (
+                <span className="text-xs text-ink-muted">{habitatProfile.zone}</span>
+              )}
+            </div>
+            {habitatHint && (
+              <p role="status" className="text-xs font-medium text-coastal-800">
+                {habitatHint}
+              </p>
+            )}
+          </div>
           <Sel
             label="Status konservasi *"
             value={form.conservationStatus}
             onChange={set("conservationStatus")}
             options={conservationStatuses}
+            labels={Object.fromEntries(conservationStatuses.map((s) => [s, `${s} — ${statusLabels[s]}`]))}
           />
           <Sel
             label="Lisensi *"
@@ -196,12 +247,13 @@ export default function Upload() {
         <button
           type="submit"
           disabled={busy}
-          className="min-h-[44px] rounded-lg bg-coastal-600 px-6 py-2.5 font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
+          className={`min-h-[44px] rounded-lg px-6 py-2.5 font-semibold transition-colors disabled:opacity-50 ${biomeMeta.buttonClass}`}
         >
           {busy ? "Mengunggah…" : "Unggah ke Pod saya"}
         </button>
       </form>
-    </div>
+      </div>
+    </BiomeBackdrop>
   );
 }
 

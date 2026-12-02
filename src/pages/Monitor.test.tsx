@@ -19,6 +19,7 @@ vi.mock("@/lib/profile", () => ({
 import { useAuth } from "@/context/AuthContext";
 import { listMyChildren } from "@/lib/family";
 import { listChildActivity, listChildChats } from "@/lib/monitoring";
+import { fetchProfileCached } from "@/lib/profile";
 import Monitor from "@/pages/Monitor";
 import { fakeAppState } from "@/test/helpers";
 
@@ -26,6 +27,7 @@ const useAuthMock = useAuth as unknown as ReturnType<typeof vi.fn>;
 const listMyChildrenMock = listMyChildren as unknown as ReturnType<typeof vi.fn>;
 const activityMock = listChildActivity as unknown as ReturnType<typeof vi.fn>;
 const chatsMock = listChildChats as unknown as ReturnType<typeof vi.fn>;
+const fetchProfileCachedMock = fetchProfileCached as unknown as ReturnType<typeof vi.fn>;
 
 const CHILD1 = { childWebId: "https://charlie.example/profile/card#me", linkId: "l1" };
 const CHILD2 = { childWebId: "https://dina.example/profile/card#me", linkId: "l2" };
@@ -64,7 +66,51 @@ describe("Monitor", () => {
     expect(activityMock).toHaveBeenCalled();
   });
 
-  it("menampilkan aktivitas gabungan Like + Note dengan tautan ke entri", async () => {
+  it("menampilkan aktivitas gabungan Like + Note dengan nama spesies unik (bukan 'entri ini')", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        role: "Parent",
+        officialRoot: "https://official.example/natfun/",
+        catalog: {
+          "@context": {},
+          "@type": "Collection",
+          items: [
+            {
+              id: "1",
+              source: "official",
+              observationUrl: "https://official.example/obs/1.jsonld",
+              ownerWebId: "https://official.example/card#me",
+              localName: "Komodo",
+              scientificName: "Varanus komodoensis",
+              kingdom: "Animalia",
+              taxonClass: "Reptilia",
+              family: "Varanidae",
+              province: "Nusa Tenggara Timur",
+              habitat: "Sabana",
+              conservationStatus: "EN",
+              thumbnailUrl: "",
+              approvedAt: "",
+            },
+            {
+              id: "2",
+              source: "official",
+              observationUrl: "https://official.example/obs/2.jsonld",
+              ownerWebId: "https://official.example/card#me",
+              localName: "Rafflesia",
+              scientificName: "Rafflesia arnoldii",
+              kingdom: "Plantae",
+              taxonClass: "Magnoliopsida",
+              family: "Rafflesiaceae",
+              province: "Bengkulu",
+              habitat: "Hutan Hujan Tropis",
+              conservationStatus: "CR",
+              thumbnailUrl: "",
+              approvedAt: "",
+            },
+          ],
+        },
+      }),
+    });
     listMyChildrenMock.mockResolvedValue([CHILD1]);
     activityMock.mockResolvedValue({
       status: "ok",
@@ -86,18 +132,17 @@ describe("Monitor", () => {
     await waitFor(() => expect(screen.getByText("halo")).toBeInTheDocument());
     expect(screen.getByText(/Menyukai/)).toBeInTheDocument();
     expect(screen.getByText(/Mengomentari/)).toBeInTheDocument();
-    // dua entri → dua tautan "entri ini" dengan accessible name sama (hati-hati duplikat)
-    const links = screen.getAllByRole("link", { name: "entri ini" });
-    expect(links).toHaveLength(2);
-    expect(links[0]).toHaveAttribute("href", "/entry/1");
-    expect(links[1]).toHaveAttribute("href", "/entry/2");
+    expect(screen.queryByRole("link", { name: "entri ini" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Komodo/i })).toHaveAttribute("href", "/entry/1");
+    expect(screen.getByRole("link", { name: /Rafflesia/i })).toHaveAttribute("href", "/entry/2");
   });
 
-  it("status locked → pesan anak belum login ulang, bukan error", async () => {
+  it("status locked → pesan anak belum login ulang + tombol Muat ulang, bukan error", async () => {
     listMyChildrenMock.mockResolvedValue([CHILD1]);
     activityMock.mockResolvedValue({ status: "locked" });
     renderMonitor();
     await waitFor(() => expect(screen.getByText(/belum login ulang/i)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Muat ulang/i })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -109,9 +154,14 @@ describe("Monitor", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/tertaut/);
   });
 
-  it("tab Chat memanggil listChildChats dan menampilkan hasilnya", async () => {
+  it("tab Chat memakai role=tab WAI-ARIA, me-resolve nama lawan bicara, dan menampilkan hasilnya", async () => {
     listMyChildrenMock.mockResolvedValue([CHILD1]);
     activityMock.mockResolvedValue({ status: "ok", data: [] });
+    fetchProfileCachedMock.mockImplementation(async (webId: string) => ({
+      webId,
+      name: webId.includes("parent") ? "Ibu Sari" : "Charlie",
+      storage: null,
+    }));
     chatsMock.mockResolvedValue({
       status: "ok",
       data: [
@@ -126,8 +176,10 @@ describe("Monitor", () => {
     });
     renderMonitor();
     await waitFor(() => expect(screen.getByText("Belum ada aktivitas.")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Chat" }));
     await waitFor(() => expect(screen.getByText("halo chat")).toBeInTheDocument());
+    expect(screen.getByText(/Ibu Sari/)).toBeInTheDocument();
     expect(chatsMock).toHaveBeenCalled();
   });
 

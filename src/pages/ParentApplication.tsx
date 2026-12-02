@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import {
-  getApplicationStatus,
+  getApplicationDetail,
   submitApplication,
   cleanupOwnApplication,
   type ApplicationStatus,
@@ -20,6 +20,7 @@ const statusText: Record<ApplicationStatus, string> = {
 export default function ParentApplication() {
   const { state } = useAuth();
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
+  const [rejectReason, setRejectReason] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,7 +47,9 @@ export default function ParentApplication() {
     }
     try {
       await cleanupOwnApplication(state.profile.webId, state.podPaths, state.officialRoot);
-      setStatus(await getApplicationStatus(state.profile.webId, state.officialRoot, state.podPaths));
+      const detail = await getApplicationDetail(state.profile.webId, state.officialRoot, state.podPaths);
+      setStatus(detail.status);
+      setRejectReason(detail.reason);
     } catch {
       setError("Gagal memuat status pengajuan.");
     } finally {
@@ -96,9 +99,12 @@ export default function ParentApplication() {
         <div className="h-16 animate-pulse rounded-xl border border-border bg-surface-subtle" aria-busy="true" />
       ) : (
         status && (
-          <p className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink">
-            {statusText[status]}
-          </p>
+          <div className="rounded-lg border border-border bg-surface-subtle p-4 text-sm text-ink">
+            <p>{statusText[status]}</p>
+            {status === "rejected" && rejectReason && (
+              <p className="mt-1.5 text-xs font-medium text-danger-700">Alasan penolakan: {rejectReason}</p>
+            )}
+          </div>
         )
       )}
 

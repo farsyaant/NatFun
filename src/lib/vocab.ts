@@ -82,6 +82,7 @@ export interface CatalogEntry {
   family: string;
   province: string;
   habitat: string;
+  habitatInferred?: boolean;
   conservationStatus: string;
   thumbnailUrl: string;
   approvedAt: string;

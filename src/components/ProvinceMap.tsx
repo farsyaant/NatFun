@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { PROVINCE_VIEWBOX, provinceShapes } from "@/config/provinceMapShapes";
 import { provinceSeed, type ProvinceDetail } from "@/config/provinceSeed";
+import { BIOME_META, resolveBiome } from "@/lib/biomeTheme";
+import Modal from "@/components/Modal";
 import "./ProvinceMap.css";
 
 interface Props {
@@ -18,7 +19,7 @@ const STATUS_LABEL = { CR: "Kritis", EN: "Terancam", VU: "Rentan" } as const;
 const EMPTY_DETAIL: ProvinceDetail = { a: 0, u: 0, f: 0, l: 0, s: null, lt: null, st: null };
 
 /**
- * FR-BRW-04: peta provinsi interaktif.
+ * FR-BRW-04: peta provinsi interaktif (mouse, sentuh, dan keyboard/pembaca layar).
  * Provinsi diidentifikasi lewat `data-i` (indeks di provinceShapes) -> provinceShapes[i].name.
  */
 function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: Props) {
@@ -40,15 +41,12 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
     const r = stage.getBoundingClientRect();
     const w = tip.offsetWidth;
     const h = tip.offsetHeight;
-    const { x, y } = pos.current;
-    let l = x - r.left + 16;
-    let t = y - r.top + 16;
-    if (l + w > r.width - 6) l = x - r.left - w - 16;
-    if (l < 6) l = 6;
-    if (t + h > r.height - 6) t = y - r.top - h - 16;
-    if (t < 6) t = 6;
-    tip.style.left = `${l}px`;
-    tip.style.top = `${t}px`;
+    let x = pos.current.x - r.left + 14;
+    let y = pos.current.y - r.top + 14;
+    if (x + w > r.width - 8) x = pos.current.x - r.left - w - 14;
+    if (y + h > r.height - 8) y = pos.current.y - r.top - h - 14;
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
   }, []);
 
   useLayoutEffect(() => {
@@ -64,6 +62,12 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
       place();
     }
   };
+
+  const showAtElement = (i: number, el: Element) => {
+    const rect = el.getBoundingClientRect();
+    show(i, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
   const hide = () => setCur(null);
 
   const idxOf = (target: EventTarget | null) => {
@@ -80,8 +84,8 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
       <div className="pm-stage" ref={stageRef}>
         <svg
           viewBox={PROVINCE_VIEWBOX}
-          role="img"
-          aria-label="Peta provinsi Indonesia"
+          role="group"
+          aria-label="Peta interaktif 34 provinsi Indonesia"
           className={`${cur !== null ? "on" : ""} ${selIdx >= 0 ? "has-sel" : ""}`.trim()}
           onPointerDown={(e) => {
             pointerType.current = e.pointerType;
@@ -117,20 +121,42 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
           </defs>
 
           <g>
-            {provinceShapes.map((p, i) => (
-              <g key={i} className="r" data-i={i}>
-                <use
-                  href={`#${pid(i)}`}
-                  className={`pm-prov${i === selIdx ? " pm-is-sel" : ""}`}
-                  fill={p.fill}
-                />
-              </g>
-            ))}
+            {provinceShapes.map((p, i) => {
+              const d = details[p.name] ?? EMPTY_DETAIL;
+              const entryTotal = counts[p.name] ?? d.a + d.u;
+              const isSelected = i === selIdx;
+              return (
+                <g
+                  key={p.name}
+                  className="r"
+                  data-i={i}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${p.name} — ${entryTotal} entri`}
+                  onFocus={(e) => showAtElement(i, e.currentTarget)}
+                  onBlur={() => hide()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onSelect(p.name === selected ? null : p.name);
+                    }
+                  }}
+                >
+                  <use
+                    href={`#${pid(i)}`}
+                    className={`pm-prov${isSelected ? " pm-is-sel" : ""}`}
+                    fill={p.fill}
+                  />
+                </g>
+              );
+            })}
           </g>
 
           <g>
             {provinceShapes.map((p, i) =>
-              p.hit ? <use key={i} href={`#${pid(i)}`} className="pm-hit" data-i={i} /> : null,
+              p.hit ? <use key={p.name} href={`#${pid(i)}`} className="pm-hit" data-i={i} /> : null,
             )}
           </g>
 
@@ -151,9 +177,15 @@ function InteractiveMap({ counts, selected, onSelect, details = provinceSeed }: 
         </div>
       </div>
 
+      <p className="sr-only" aria-live="polite">
+        {shown && detail
+          ? `${shown.name}: ${counts[shown.name] ?? detail.a + detail.u} entri (${detail.a} resmi, ${detail.u} komunitas, ${detail.f} fauna endemik, ${detail.l} flora endemik${detail.hb ? `, habitat contoh ${detail.hb}` : ""}).`
+          : "Pilih provinsi pada peta untuk menyaring katalog."}
+      </p>
+
       <p className="pm-foot">
-        Arahkan kursor ke sebuah provinsi (di layar sentuh: ketuk) untuk melihat ringkasannya; klik untuk
-        memfilter. Peta: © Vemaps.com (33 wilayah; belum mencakup pemekaran Papua 2022 dan Kalimantan Utara).
+        Arahkan kursor, ketuk, atau tekan Tab + Enter pada provinsi untuk menyaring katalog. Peta: © Vemaps.com
+        (34 provinsi; batas Kalimantan Utara perkiraan, belum mencakup pemekaran Papua 2022).
       </p>
     </div>
   );
@@ -178,10 +210,10 @@ function Tip({ name, color, d, total }: { name: string; color: string; d: Provin
         <i style={{ width: `${sum ? 100 - p : 0}%` }} />
       </div>
       <div className="pm-lg">
-        <span>Foto admin: {d.a}</span>
-        <span>Unggahan pengguna: {d.u}</span>
+        <span>Resmi: {d.a}</span>
+        <span>Komunitas: {d.u}</span>
       </div>
-      <div className="pm-k">Jenis endemik</div>
+      <div className="pm-k">Spesies endemik tercatat</div>
       <div className="pm-row">
         <span>
           Fauna: <b>{d.f}</b>
@@ -199,6 +231,15 @@ function Tip({ name, color, d, total }: { name: string; color: string; d: Provin
           <span className={`pm-bd pm-${d.st}`}>
             {STATUS_LABEL[d.st]} ({d.st})
           </span>
+          {d.hb && (
+            <div className="mt-1.5">
+              <span
+                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${BIOME_META[resolveBiome("", d.hb)].badgeClass}`}
+              >
+                {d.hb}
+              </span>
+            </div>
+          )}
         </div>
       ) : (
         <div>
@@ -210,7 +251,7 @@ function Tip({ name, color, d, total }: { name: string; color: string; d: Provin
 }
 
 /* ------------------------------------------------------------------ */
-/* Preview kecil (statis) + tombol perbesar -> peta interaktif layar penuh */
+/* Preview kecil (klik area mana saja atau tombol) -> modal layar penuh */
 /* ------------------------------------------------------------------ */
 
 export default function ProvinceMap(props: Props) {
@@ -225,16 +266,24 @@ export default function ProvinceMap(props: Props) {
 
   return (
     <div className="pm-root">
-      <div className="pm-stage pm-preview">
+      <div
+        className="pm-stage pm-preview"
+        onClick={() => setOpen(true)}
+        role="presentation"
+      >
         <svg
           viewBox={PROVINCE_VIEWBOX}
           role="img"
-          aria-label="Pratinjau peta provinsi Indonesia"
+          aria-label={
+            props.selected
+              ? `Pratinjau peta provinsi Indonesia, dipilih: ${props.selected}`
+              : "Pratinjau peta 34 provinsi Indonesia"
+          }
           className={selIdx >= 0 ? "has-sel" : ""}
         >
           <g>
             {provinceShapes.map((p, i) => (
-              <path key={i} d={p.d} fill={p.fill} className={`pm-ps${i === selIdx ? " pm-is-sel" : ""}`} />
+              <path key={p.name} d={p.d} fill={p.fill} className={`pm-ps${i === selIdx ? " pm-is-sel" : ""}`} />
             ))}
           </g>
           {selIdx >= 0 && <path d={provinceShapes[selIdx].d} className="pm-selring" />}
@@ -244,19 +293,32 @@ export default function ProvinceMap(props: Props) {
           ref={btnRef}
           type="button"
           className="pm-expand"
-          onClick={() => setOpen(true)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
           aria-label="Perbesar peta"
           title="Perbesar peta"
         >
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
           </svg>
         </button>
       </div>
-      <p className="pm-foot">Peta: © Vemaps.com</p>
+      <p className="pm-foot">Ketuk peta untuk memperbesar (34 provinsi) · © Vemaps.com</p>
 
       {open && (
-        <Modal onClose={close}>
+        <Modal
+          onClose={close}
+          ariaLabel="Peta provinsi (layar penuh)"
+          closeLabel="Tutup peta"
+          backdropClassName="pm-modal pm-root"
+          panelClassName="pm-modal-body"
+          closeClassName="pm-close"
+        >
+          <h2 className="pm-title text-xl font-semibold tracking-tight antialiased sm:text-2xl">
+            Peta Persebaran Flora dan Fauna
+          </h2>
           <InteractiveMap
             {...props}
             onSelect={(name) => {
@@ -267,70 +329,5 @@ export default function ProvinceMap(props: Props) {
         </Modal>
       )}
     </div>
-  );
-}
-
-function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    const prevFocus = document.activeElement as HTMLElement | null;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key === "Tab" && modalRef.current) {
-        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    closeRef.current?.focus();
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-      prevFocus?.focus?.();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      ref={modalRef}
-      className="pm-modal pm-root"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Peta provinsi (layar penuh)"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <button ref={closeRef} type="button" className="pm-close" onClick={onClose} aria-label="Tutup peta" title="Tutup (Esc)">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
-      <div className="pm-modal-body">
-        <h2 className="pm-title text-xl font-semibold tracking-tight antialiased sm:text-2xl">
-          Peta Persebaran Flora dan Fauna
-        </h2>
-        {children}
-      </div>
-    </div>,
-    document.body,
   );
 }

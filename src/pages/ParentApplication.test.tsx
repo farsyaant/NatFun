@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/context/AuthContext", () => ({ useAuth: vi.fn() }));
 vi.mock("@/lib/parentApplication", () => ({
-  getApplicationStatus: vi.fn(),
+  getApplicationDetail: vi.fn(),
   submitApplication: vi.fn(),
   cleanupOwnApplication: vi.fn(),
 }));
 
 import { useAuth } from "@/context/AuthContext";
 import {
-  getApplicationStatus,
+  getApplicationDetail,
   submitApplication,
   cleanupOwnApplication,
 } from "@/lib/parentApplication";
@@ -19,7 +19,11 @@ import ParentApplication from "@/pages/ParentApplication";
 import { fakeAppState } from "@/test/helpers";
 
 const useAuthMock = useAuth as unknown as ReturnType<typeof vi.fn>;
-const statusMock = getApplicationStatus as unknown as ReturnType<typeof vi.fn>;
+const detailMock = getApplicationDetail as unknown as ReturnType<typeof vi.fn>;
+const statusMock = {
+  mockResolvedValue: (status: string, reason: string | null = null) =>
+    detailMock.mockResolvedValue({ status, reason }),
+};
 const submitMock = submitApplication as unknown as ReturnType<typeof vi.fn>;
 const cleanupMock = cleanupOwnApplication as unknown as ReturnType<typeof vi.fn>;
 
@@ -55,10 +59,11 @@ describe("ParentApplication", () => {
     expect(screen.queryByRole("button", { name: /Ajukan menjadi Parent/i })).not.toBeInTheDocument();
   });
 
-  it("status rejected → form tampil lagi (boleh mengajukan ulang)", async () => {
-    statusMock.mockResolvedValue("rejected");
+  it("status rejected → form tampil lagi (boleh mengajukan ulang) dan menampilkan alasan bila ada", async () => {
+    detailMock.mockResolvedValue({ status: "rejected", reason: "Foto KTP kurang jelas" });
     render(<ParentApplication />);
     await waitFor(() => expect(screen.getByRole("button", { name: /Ajukan menjadi Parent/i })).toBeInTheDocument());
+    expect(screen.getByText(/Foto KTP kurang jelas/)).toBeInTheDocument();
   });
 
   it("submit gagal → error tampil (role=alert)", async () => {

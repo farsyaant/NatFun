@@ -5,9 +5,13 @@ import {
   CoralReefCluster,
   FernCluster,
   FlutterButterfly,
+  FreshwaterMarsh,
   HangingVines,
+  MangroveGrove,
+  MontanePeaks,
   NusantaraRidges,
   ParticleField,
+  PineSilhouette,
   RadiantSun,
   ReefFish,
   SavannaGrassTuft,
@@ -113,9 +117,9 @@ function DefaultScene() {
   );
 }
 
-function ForestScene() {
+function RainforestScene({ sceneId = "rainforest" }: { sceneId?: "rainforest" | "forest" }) {
   return (
-    <div data-scene="forest" className="relative h-full w-full">
+    <div data-scene={sceneId} className="relative h-full w-full">
       {/* Berkas cahaya menembus kanopi rimba */}
       <CanopySunbeams className="absolute inset-x-0 top-0 h-80 w-full opacity-90" />
       <SoftCloud
@@ -159,6 +163,135 @@ function ForestScene() {
       <FernCluster
         className="absolute right-4 bottom-0 h-32 w-40 sm:right-10 sm:h-36 sm:w-44"
         leafClass="fill-coastal-600/35"
+      />
+    </div>
+  );
+}
+
+function MontaneScene() {
+  return (
+    <div data-scene="montane" className="relative h-full w-full">
+      {/* Awan gunung dingin + kabut halus */}
+      <SoftCloud
+        className="nf-cloud-drift-slow absolute top-8 left-0 h-14 w-40 opacity-80 sm:h-20 sm:w-52"
+        fillClass="fill-white/80"
+      />
+      <SoftCloud
+        className="nf-cloud-drift-med absolute top-24 left-0 h-11 w-32 opacity-65"
+        fillClass="fill-[#dfe9f2]/85"
+      />
+      {/* Elang / burung pegunungan melayang tinggi */}
+      <SoaringBird
+        className="nf-glide-bird-a absolute top-16 left-0 h-7 w-16"
+        strokeClass="stroke-[#2f5370]/55"
+      />
+      <SoaringBird
+        className="nf-glide-bird-b absolute top-28 left-0 h-5 w-12 opacity-75"
+        strokeClass="stroke-[#2f5370]/40"
+      />
+      {/* Puncak gunung berkabut & cemara montane */}
+      <MontanePeaks className="absolute inset-x-0 bottom-0 h-52 w-full sm:h-64" />
+      <PineSilhouette className="absolute bottom-0 left-2 h-40 w-28 opacity-90 sm:left-8 sm:h-52 sm:w-36" />
+      <PineSilhouette
+        className="absolute right-4 bottom-0 hidden h-36 w-24 opacity-80 sm:block"
+        foliageClass="fill-[#2f5370]/22"
+      />
+    </div>
+  );
+}
+
+function MangroveScene() {
+  return (
+    <div data-scene="mangrove" className="relative h-full w-full">
+      <SoftCloud
+        className="nf-cloud-drift-slow absolute top-6 left-0 h-12 w-36 opacity-75 sm:h-16 sm:w-48"
+        fillClass="fill-white/75"
+      />
+      <SoaringBird
+        className="nf-glide-bird-a absolute top-14 left-0 h-6 w-14"
+        strokeClass="stroke-[#1f5d52]/50"
+      />
+      <ParticleField
+        kind="firefly"
+        spots={FOREST_FIREFLIES}
+        className="bg-warn-300/80 shadow-[0_0_8px_rgba(250,201,119,0.65)]"
+      />
+      <SeamlessWaveHorizon
+        backClass="fill-[#92cfc2]/45"
+        frontClass="fill-[#6db3a5]/38"
+        heightClass="h-24 sm:h-28"
+      />
+      <MangroveGrove className="absolute bottom-2 -left-4 h-44 w-52 opacity-90 sm:h-52 sm:w-64" />
+      <MangroveGrove className="absolute right-0 bottom-2 hidden h-40 w-48 opacity-85 sm:block" flip />
+    </div>
+  );
+}
+
+function FreshwaterScene() {
+  return (
+    <div data-scene="freshwater" className="relative h-full w-full">
+      <SoftCloud
+        className="nf-cloud-drift-med absolute top-6 left-0 h-12 w-36 opacity-75 sm:h-16 sm:w-44"
+        fillClass="fill-white/75"
+      />
+      <HangingVines
+        className="absolute -top-4 -left-8 h-36 w-40 opacity-55 sm:h-52 sm:w-56 sm:opacity-90"
+        leafClass="fill-[#215b4f]/28"
+        flowerClass="fill-blossom-300/70"
+      />
+      <FlutterButterfly
+        className="nf-butterfly-a absolute top-28 right-8 h-10 w-12 sm:right-14"
+        wingPrimary="fill-coastal-500/75"
+        wingSecondary="fill-warn-300/85"
+      />
+      <ParticleField
+        kind="firefly"
+        spots={DEFAULT_POLLEN}
+        className="bg-[#7bc4bb]/80 shadow-[0_0_8px_rgba(123,196,187,0.65)]"
+      />
+      <SeamlessWaveHorizon
+        backClass="fill-[#a8ddd2]/48"
+        frontClass="fill-[#82c6b8]/42"
+        heightClass="h-20 sm:h-28"
+      />
+      <FreshwaterMarsh className="absolute bottom-0 left-0 h-36 w-44 sm:h-44 sm:w-56" />
+      <FreshwaterMarsh className="absolute right-0 bottom-0 hidden h-32 w-40 opacity-90 sm:block" flip />
+    </div>
+  );
+}
+
+function CoastScene() {
+  return (
+    <div data-scene="coast" className="relative h-full w-full">
+      <SoftCloud
+        className="nf-cloud-drift-med absolute top-5 left-0 h-14 w-40 sm:h-18 sm:w-52"
+        fillClass="fill-white/85"
+      />
+      <RadiantSun
+        className="absolute -top-12 -right-10 h-40 w-40 opacity-85 sm:h-64 sm:w-64 sm:opacity-100"
+        haloClass="fill-warn-300/40"
+        coreClass="fill-warn-100/90"
+        rayClass="stroke-warn-300/45"
+      />
+      <SoaringBird
+        className="nf-glide-bird-a absolute top-14 left-0 h-7 w-14"
+        strokeClass="stroke-[#145e6e]/50"
+      />
+      <FlutterButterfly
+        className="nf-butterfly-b absolute top-1/3 left-8 h-9 w-11 opacity-85"
+        wingPrimary="fill-warn-300/85"
+        wingSecondary="fill-blossom-300/80"
+      />
+      <TropicalPalm className="absolute bottom-6 -left-6 h-48 w-40 opacity-95 sm:h-56 sm:w-48" />
+      <TropicalPalm
+        className="absolute right-0 bottom-8 hidden h-44 w-36 opacity-80 sm:block"
+        flip
+        frondClass="fill-coastal-500/30"
+      />
+      <SeamlessWaveHorizon
+        backClass="fill-[#aee3e8]/58"
+        frontClass="fill-[#e9d8b5]/52"
+        heightClass="h-24 sm:h-32"
       />
     </div>
   );
@@ -213,9 +346,9 @@ function SavannaScene() {
   );
 }
 
-function CoastalScene() {
+function CoastalScene({ sceneId = "coastal" }: { sceneId?: "coastal" | "reef" }) {
   return (
-    <div data-scene="coastal" className="relative h-full w-full">
+    <div data-scene={sceneId} className="relative h-full w-full">
       {/* Cahaya pesisir cerah + awan laut lembut */}
       <SoftCloud
         className="nf-cloud-drift-med absolute top-5 left-0 h-14 w-40 sm:h-18 sm:w-52"
@@ -279,11 +412,23 @@ function CoastalScene() {
 export default function BiomeScene({ biome }: { biome: BiomeKey }) {
   switch (biome) {
     case "forest":
-      return <ForestScene />;
+      return <RainforestScene sceneId="forest" />;
+    case "rainforest":
+      return <RainforestScene sceneId="rainforest" />;
+    case "montane":
+      return <MontaneScene />;
+    case "mangrove":
+      return <MangroveScene />;
     case "savanna":
       return <SavannaScene />;
+    case "freshwater":
+      return <FreshwaterScene />;
+    case "coast":
+      return <CoastScene />;
+    case "reef":
+      return <CoastalScene sceneId="reef" />;
     case "coastal":
-      return <CoastalScene />;
+      return <CoastalScene sceneId="coastal" />;
     default:
       return <DefaultScene />;
   }

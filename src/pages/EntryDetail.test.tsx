@@ -371,4 +371,25 @@ describe("FR-DM-03 — bagikan entri ke mutual dari halaman detail", () => {
     await waitFor(() => expect(screen.getByText("Komodo")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /Bagikan ke mutual/i })).not.toBeInTheDocument();
   });
+
+  it("menampilkan Bagian Habitat sesuai tema spesies dan menginferensi habitat jika natfun:habitat kosong", async () => {
+    const { fetchObservationDocument } = await import("@/lib/catalog");
+    (fetchObservationDocument as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...OBS_DOC,
+      "dwc:vernacularName": "Penyu Sisik",
+      "dwc:scientificName": "Eretmochelys imbricata",
+      "dwc:family": "Cheloniidae",
+      "natfun:habitat": "",
+    });
+    const { container } = renderDetail();
+    await waitFor(() => expect(screen.getByText("Penyu Sisik")).toBeInTheDocument());
+    expect(container.querySelector("[data-biome='reef']")).toBeInTheDocument();
+    const section = screen.getByTestId("habitat-section");
+    expect(section).toHaveTextContent("Bagian Habitat: Terumbu Karang dan Laut");
+    expect(section).toHaveTextContent(/Catatan data:/);
+    expect(screen.getByRole("link", { name: /Jelajahi habitat ini/i })).toHaveAttribute(
+      "href",
+      "/browse?habitat=Terumbu%20Karang%20dan%20Laut",
+    );
+  });
 });

@@ -91,26 +91,44 @@ async function readStatusDoc(
   return readJson<Record<string, unknown>>(statusUrl(officialRoot, docId));
 }
 
-/** FR-ROLE: status pengajuan diturunkan dari application.jsonld (Pod sendiri)
- *  + dokumen parents/<docId> (Official Pod) — dibandingkan lewat requestId,
- *  TIDAK lewat timestamp (aman lintas perangkat). */
+export interface ApplicationDetail {
+  status: ApplicationStatus;
+  reason: string | null;
+}
+
+/** FR-ROLE: status + alasan penolakan pengajuan diturunkan dari application.jsonld (Pod sendiri)
+ *  + dokumen parents/<docId> (Official Pod) — dibandingkan lewat requestId. */
+export async function getApplicationDetail(
+  webId: string,
+  officialRoot: string,
+  paths: UserPodPaths,
+): Promise<ApplicationDetail> {
+  const local = await readLocalApplication(paths);
+  if (!local) return { status: "none", reason: null };
+
+  const statusDoc = await readStatusDoc(webId, officialRoot);
+  if (!statusDoc) return { status: "pending", reason: null };
+
+  const requestId = String(statusDoc["natfun:requestId"] ?? "");
+  if (requestId !== local.requestId) return { status: "pending", reason: null };
+
+  const status = String(statusDoc["natfun:status"] ?? "");
+  const reason =
+    typeof statusDoc["natfun:reason"] === "string" && statusDoc["natfun:reason"].trim()
+      ? statusDoc["natfun:reason"].trim()
+      : null;
+  if (status === "approved" || status === "rejected" || status === "revoked") {
+    return { status, reason };
+  }
+  return { status: "pending", reason: null };
+}
+
 export async function getApplicationStatus(
   webId: string,
   officialRoot: string,
   paths: UserPodPaths,
 ): Promise<ApplicationStatus> {
-  const local = await readLocalApplication(paths);
-  if (!local) return "none";
-
-  const statusDoc = await readStatusDoc(webId, officialRoot);
-  if (!statusDoc) return "pending";
-
-  const requestId = String(statusDoc["natfun:requestId"] ?? "");
-  if (requestId !== local.requestId) return "pending";
-
-  const status = String(statusDoc["natfun:status"] ?? "");
-  if (status === "approved" || status === "rejected" || status === "revoked") return status;
-  return "pending";
+  return (await getApplicationDetail(webId, officialRoot, paths)).status;
 }
 
 /** Pelamar mengunggah KTP + mengirim pengajuan. Ditolak bila status saat ini
@@ -230,8 +248,10 @@ export async function decideRequest(
   officialRoot: string,
   request: ParentRequestRecord,
   decision: "approved" | "rejected",
+  reason?: string,
 ): Promise<void> {
   const docId = await parentDocId(request.applicantWebId);
+  const cleanReason = decision === "rejected" ? reason?.trim().slice(0, 200) || null : null;
   await putJson(statusUrl(officialRoot, docId), {
     "@context": jsonLdContext(),
     "@type": "natfun:ParentStatus",
@@ -239,6 +259,7 @@ export async function decideRequest(
     "natfun:status": decision,
     "natfun:requestId": request.requestId,
     "natfun:decidedAt": new Date().toISOString(),
+    ...(cleanReason ? { "natfun:reason": cleanReason } : {}),
   });
   await deleteResource(request.requestUrl);
 }

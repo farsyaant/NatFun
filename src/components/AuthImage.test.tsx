@@ -66,11 +66,29 @@ describe("AuthImage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("tidak merender <img> saat fetch gagal (401/404)", async () => {
+  it("tidak merender <img> saat fetch gagal (401/404) dan memanggil onError dengan fallback aksesibel", async () => {
+    const onError = vi.fn();
     fetchMock.mockResolvedValue({ ok: false, status: 401 });
-    render(<AuthImage src="https://pod.example/photos/missing.jpg" alt="Hilang" />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    render(<AuthImage src="https://pod.example/photos/missing.jpg" alt="Hilang" onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(screen.queryByAltText("Hilang")).not.toBeInTheDocument();
+    const fb = screen.getByTestId("authimg-fallback");
+    expect(fb).not.toHaveAttribute("aria-hidden", "true");
+    expect(fb).toHaveTextContent(/gagal dimuat/i);
+  });
+
+  it("cache blob yang sudah terisi langsung merender <img> tanpa kedipan skeleton", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      blob: () => Promise.resolve(new Blob(["x"], { type: "image/jpeg" })),
+    });
+    const first = render(<AuthImage src="https://pod.example/photos/cached.jpg" alt="Cached" />);
+    await waitFor(() => expect(screen.getByAltText("Cached")).toBeInTheDocument());
+    first.unmount();
+
+    render(<AuthImage src="https://pod.example/photos/cached.jpg" alt="Cached2" />);
+    expect(screen.queryByTestId("authimg-loading")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Cached2")).toBeInTheDocument();
   });
 
   it("tidak merender <img> saat src kosong dan tidak memanggil fetch", () => {

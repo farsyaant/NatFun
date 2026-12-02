@@ -67,6 +67,22 @@ describe("BiomeBackdrop", () => {
     expect(cCoastal.querySelector("[data-nature='coral']")).toBeInTheDocument();
   });
 
+  it("merender diorama unik untuk setiap dari 7 habitat spesifik", () => {
+    const { container: cMontane } = render(<BiomeBackdrop biome="montane">m</BiomeBackdrop>);
+    const { container: cMangrove } = render(<BiomeBackdrop biome="mangrove">g</BiomeBackdrop>);
+    const { container: cFresh } = render(<BiomeBackdrop biome="freshwater">r</BiomeBackdrop>);
+    const { container: cCoast } = render(<BiomeBackdrop biome="coast">c</BiomeBackdrop>);
+    const { container: cRain } = render(<BiomeBackdrop biome="rainforest">h</BiomeBackdrop>);
+    const { container: cReef } = render(<BiomeBackdrop biome="reef">k</BiomeBackdrop>);
+
+    expect(cRain.querySelector("[data-scene='rainforest']")).toBeInTheDocument();
+    expect(cMontane.querySelector("[data-scene='montane'] [data-nature='mountain']")).toBeInTheDocument();
+    expect(cMangrove.querySelector("[data-scene='mangrove'] [data-nature='mangrove-roots']")).toBeInTheDocument();
+    expect(cFresh.querySelector("[data-scene='freshwater'] [data-nature='marsh-reeds']")).toBeInTheDocument();
+    expect(cCoast.querySelector("[data-scene='coast'] [data-nature='palm']")).toBeInTheDocument();
+    expect(cReef.querySelector("[data-scene='reef'] [data-nature='coral']")).toBeInTheDocument();
+  });
+
   it("menjeda animasi latar secara otomatis saat tab disembunyikan (visibilitychange)", () => {
     let hidden = false;
     Object.defineProperty(document, "hidden", {

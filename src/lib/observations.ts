@@ -1,4 +1,5 @@
 import { appConfig } from "@/config/appConfig";
+import { resolveEntryHabitat } from "@/lib/biomeTheme";
 import { stripExif, makeThumbnail, validatePhotoFile } from "@/lib/image";
 import { putJson, postJsonToContainer, deleteResource, uuid, jsonLdContext } from "@/lib/ldp";
 import { fetch } from "@/lib/auth";
@@ -141,18 +142,34 @@ export function toCatalogEntry(
   source: "official" | "community",
 ): CatalogEntry {
   const arr = (v: unknown) => (Array.isArray(v) ? v[0] : v);
+  const localName = String(arr(obs["dwc:vernacularName"]) ?? "");
+  const scientificName = String(arr(obs["dwc:scientificName"]) ?? "");
+  const kingdom = String(arr(obs["dwc:kingdom"]) ?? "");
+  const taxonClass = String(arr(obs["dwc:class"]) ?? "");
+  const family = String(arr(obs["dwc:family"]) ?? "");
+  const province = String(arr(obs["natfun:province"]) ?? "");
+  const resolvedHabitat = resolveEntryHabitat({
+    habitat: String(arr(obs["natfun:habitat"]) ?? ""),
+    localName,
+    scientificName,
+    kingdom,
+    taxonClass,
+    family,
+    province,
+  });
   return {
     id: observationUrl.split("/").pop()?.replace(".jsonld", "") ?? uuid(),
     source,
     observationUrl,
     ownerWebId,
-    localName: String(arr(obs["dwc:vernacularName"]) ?? ""),
-    scientificName: String(arr(obs["dwc:scientificName"]) ?? ""),
-    kingdom: String(arr(obs["dwc:kingdom"]) ?? ""),
-    taxonClass: String(arr(obs["dwc:class"]) ?? ""),
-    family: String(arr(obs["dwc:family"]) ?? ""),
-    province: String(arr(obs["natfun:province"]) ?? ""),
-    habitat: String(arr(obs["natfun:habitat"]) ?? ""),
+    localName,
+    scientificName,
+    kingdom,
+    taxonClass,
+    family,
+    province,
+    habitat: resolvedHabitat.habitat,
+    habitatInferred: resolvedHabitat.inferred,
     conservationStatus: String(arr(obs["natfun:conservationStatus"]) ?? ""),
     thumbnailUrl: new URL(String(obs["schema:thumbnailUrl"] ?? ""), observationUrl).toString(),
     approvedAt: new Date().toISOString(),

@@ -15,10 +15,11 @@ import {
 import { fetchProfile, displayName } from "@/lib/profile";
 
 export default function Family() {
-  const { state } = useAuth();
+  const { state, logout } = useAuth();
   const [webId, setWebId] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -51,11 +52,13 @@ export default function Family() {
         setIncoming(reqs);
         setChildren(kids);
         const ids = Array.from(new Set([...reqs.map((r) => r.childWebId), ...kids.map((k) => k.childWebId)]));
-        const nm: Record<string, string> = {};
-        for (const id of ids) {
-          nm[id] = displayName(await fetchProfile(id));
-        }
-        setNames(nm);
+        const resolved = await Promise.all(
+          ids.map(async (id) => {
+            const prof = await fetchProfile(id).catch(() => ({ webId: id, name: null, storage: null }));
+            return [id, displayName(prof)] as const;
+          }),
+        );
+        setNames(Object.fromEntries(resolved));
       }
     } catch {
       setError("Gagal memuat data keluarga.");
@@ -69,14 +72,40 @@ export default function Family() {
     load();
   }, [load]);
 
+  const copyMyWebId = async () => {
+    if (!state?.profile.webId) return;
+    try {
+      await navigator.clipboard?.writeText(state.profile.webId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Gagal menyalin otomatis. Salin WebID secara manual dari kotak di atas.");
+    }
+  };
+
+  const handleRelogin = async () => {
+    await logout?.();
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.location.assign("/");
+    }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setMsg(null);
-    if (!state?.podPaths || !state.officialRoot) return;
+    if (!state?.podPaths || !state.officialRoot) {
+      setError("Official Pod belum siap — tidak dapat mengirim permintaan saat ini.");
+      return;
+    }
+    const clean = webId.trim();
+    if (!/^https?:\/\/.+/.test(clean)) {
+      setError("Masukkan URL WebID Parent yang valid (diawali https://).");
+      return;
+    }
     setBusy(true);
     try {
-      await requestParentLink(state.profile.webId, state.podPaths, state.officialRoot, webId);
+      await requestParentLink(state.profile.webId, state.podPaths, state.officialRoot, clean);
       setMsg("Permintaan dikirim. Menunggu persetujuan parent.");
       setWebId("");
       await load();
@@ -137,6 +166,7 @@ export default function Family() {
   if (loading) {
     return (
       <div className="mx-auto max-w-xl space-y-4 p-4" aria-busy="true">
+        <p className="sr-only">Memuat data keluarga…</p>
         <div className="h-7 w-32 animate-pulse rounded bg-surface-subtle" />
         <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
         <div className="h-24 animate-pulse rounded-xl border border-border bg-surface" />
@@ -144,10 +174,47 @@ export default function Family() {
     );
   }
 
+  const banners = (
+    <>
+      {error && (
+        <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
+          {error}
+        </p>
+      )}
+      {msg && (
+        <p role="status" className="rounded-lg border border-coastal-200 bg-coastal-50 p-3 text-sm text-coastal-700">
+          {msg}
+        </p>
+      )}
+    </>
+  );
+
   if (role === "Parent") {
     return (
-      <div className="mx-auto max-w-xl space-y-6 p-4">
+      <div className="mx-auto max-w-xl space-y-6 p-4 pb-10">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+        {banners}
+
+        <section className="rounded-xl border border-coastal-200 bg-coastal-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-ink">WebID Anda (untuk ditautkan anak)</h2>
+              <p className="mt-1 break-all text-xs text-ink-muted">{state?.profile.webId}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copyMyWebId()}
+              className="min-h-[44px] shrink-0 rounded-lg border border-coastal-600/30 bg-surface px-3.5 py-2 text-xs font-semibold text-coastal-800 hover:bg-coastal-100"
+            >
+              {copied ? "Tersalin!" : "Salin WebID"}
+            </button>
+          </div>
+          {copied && (
+            <p role="status" className="mt-2 text-xs font-medium text-coastal-700">
+              WebID disalin — bagikan ke akun anak untuk menautkan keluarga.
+            </p>
+          )}
+        </section>
 
         <section className="space-y-3">
           <h2 className="font-semibold text-ink tabular-nums">Permintaan masuk ({incoming.length})</h2>
@@ -162,14 +229,14 @@ export default function Family() {
                 <button
                   disabled={busy}
                   onClick={() => decide(r, "accepted")}
-                  className="min-h-[38px] rounded-md bg-coastal-600 px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
+                  className="min-h-[44px] rounded-md bg-coastal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
                 >
                   Terima
                 </button>
                 <button
                   disabled={busy}
                   onClick={() => decide(r, "declined")}
-                  className="min-h-[38px] rounded-md border border-border-strong bg-surface px-4 py-1.5 text-sm text-ink transition-colors hover:bg-surface-subtle disabled:opacity-50"
+                  className="min-h-[44px] rounded-md border border-border-strong bg-surface px-4 py-2 text-sm text-ink transition-colors hover:bg-surface-subtle disabled:opacity-50"
                 >
                   Tolak
                 </button>
@@ -200,14 +267,14 @@ export default function Family() {
                     <button
                       disabled={busy}
                       onClick={() => disconnect(c)}
-                      className="min-h-[36px] rounded-md bg-danger-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
+                      className="min-h-[44px] rounded-md bg-danger-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
                     >
                       Yakin putus?
                     </button>
                     <button
                       disabled={busy}
                       onClick={() => setConfirmingLinkId(null)}
-                      className="min-h-[36px] rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink hover:bg-surface-subtle disabled:opacity-50"
+                      className="min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-xs text-ink hover:bg-surface-subtle disabled:opacity-50"
                     >
                       Batal
                     </button>
@@ -216,7 +283,7 @@ export default function Family() {
                   <button
                     disabled={busy}
                     onClick={() => setConfirmingLinkId(c.linkId)}
-                    className="min-h-[36px] shrink-0 rounded-md border border-danger-200 px-3 py-1.5 text-xs font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50"
+                    className="min-h-[44px] shrink-0 rounded-md border border-danger-200 px-3.5 py-2 text-xs font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50"
                   >
                     Putus tautan
                   </button>
@@ -230,17 +297,6 @@ export default function Family() {
             )}
           </ul>
         </section>
-
-        {error && (
-          <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
-            {error}
-          </p>
-        )}
-        {msg && (
-          <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-3 text-sm text-coastal-700">
-            {msg}
-          </p>
-        )}
       </div>
     );
   }
@@ -248,8 +304,9 @@ export default function Family() {
   // role === "Child"
   if (state?.parentWebId) {
     return (
-      <div className="mx-auto max-w-xl space-y-4 p-4">
+      <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+        {banners}
         <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
           Terhubung dengan <strong>{parentName ?? state.parentWebId}</strong>.
         </p>
@@ -261,14 +318,26 @@ export default function Family() {
     );
   }
 
+  if (!state?.officialRoot) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+        <p role="status" className="rounded-lg border border-warn-300 bg-warn-50 p-4 text-sm text-bark-700">
+          Official Pod sementara tidak dapat diakses — fitur penautan keluarga dinonaktifkan hingga koneksi pulih.
+        </p>
+      </div>
+    );
+  }
+
   const status = linkState?.status ?? "none";
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 p-4">
+    <div className="mx-auto max-w-xl space-y-4 p-4 pb-10">
       <h1 className="text-2xl font-bold tracking-tight text-ink">Keluarga</h1>
+      {banners}
       <p className="max-w-[65ch] text-sm text-ink-muted">
-        Tautkan diri Anda ke WebID Parent. Sebelum tertaut, Anda hanya dapat{" "}
-        <strong className="text-ink">membaca</strong> katalog — tidak bisa mengunggah, menyukai, berkomentar, mengikuti,
+        Tautkan akun Anda ke WebID Orang Tua. Sebelum tertaut, Anda hanya dapat{" "}
+        <strong className="text-ink">membaca</strong> katalog — tidak bisa menyukai, berkomentar, mengikuti,
         atau berkirim pesan.
       </p>
 
@@ -280,7 +349,7 @@ export default function Family() {
           <button
             disabled={busy}
             onClick={cancel}
-            className="mt-3 min-h-[38px] rounded-md border border-border-strong bg-surface px-4 py-1.5 text-sm text-ink hover:bg-surface-subtle disabled:opacity-50"
+            className="mt-3 min-h-[44px] rounded-md border border-border-strong bg-surface px-4 py-2 text-sm text-ink hover:bg-surface-subtle disabled:opacity-50"
           >
             Batalkan
           </button>
@@ -288,20 +357,34 @@ export default function Family() {
       )}
 
       {status === "accepted" && (
-        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-700">
-          Disetujui — keluar lalu masuk lagi agar tautan aktif.
-        </p>
+        <div className="space-y-3 rounded-xl border border-coastal-200 bg-coastal-50 p-4 text-sm text-coastal-800">
+          <p>Disetujui — keluar lalu masuk lagi agar tautan aktif.</p>
+          <button
+            type="button"
+            onClick={() => void handleRelogin()}
+            className="min-h-[44px] rounded-lg bg-coastal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-coastal-700"
+          >
+            Keluar &amp; Masuk Ulang
+          </button>
+        </div>
       )}
 
       {status === "revoked" && (
-        <div className="space-y-1">
-          <p className="rounded-lg border border-warn-300 bg-warn-50 p-3 text-sm text-bark-700">
+        <div className="space-y-2 rounded-xl border border-warn-300 bg-warn-50 p-4">
+          <p className="text-sm text-bark-700">
             Tautan dengan <strong>{parentName ?? linkState?.link?.parentWebId}</strong> diputus oleh
             parent. Anda dapat mengajukan tautan baru.
           </p>
           <p className="text-xs text-ink-subtle">
             Akses parent lama untuk membaca pesan Anda akan berakhir saat Anda login berikutnya.
           </p>
+          <button
+            type="button"
+            onClick={() => void handleRelogin()}
+            className="min-h-[44px] rounded-md border border-bark-300 bg-surface px-3.5 py-2 text-xs font-semibold text-bark-700 hover:bg-warn-100"
+          >
+            Keluar &amp; Masuk Ulang
+          </button>
         </div>
       )}
 
@@ -316,31 +399,25 @@ export default function Family() {
             <label className="block text-sm font-semibold text-ink">
               WebID Parent
               <input
+                type="url"
                 value={webId}
                 onChange={(e) => setWebId(e.target.value)}
                 placeholder="https://parent.solidcommunity.net/profile/card#me"
-                className="mt-1 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink placeholder:text-ink-subtle"
+                className="mt-1 min-h-[44px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-normal text-ink placeholder:text-ink-subtle"
               />
             </label>
+            <p className="text-xs text-ink-subtle">
+              Minta Orang Tua membuka menu <strong>Keluarga</strong> di akunnya lalu menekan{" "}
+              <strong>Salin WebID</strong>, kemudian tempel di sini.
+            </p>
             <button
               disabled={busy}
-              className="min-h-[40px] rounded-lg bg-coastal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
+              className="min-h-[44px] rounded-lg bg-coastal-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-coastal-700 disabled:opacity-50"
             >
               Kirim permintaan
             </button>
           </form>
         </>
-      )}
-
-      {error && (
-        <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
-          {error}
-        </p>
-      )}
-      {msg && (
-        <p className="rounded-lg border border-coastal-200 bg-coastal-50 p-3 text-sm text-coastal-700">
-          {msg}
-        </p>
       )}
     </div>
   );

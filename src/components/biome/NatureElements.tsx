@@ -503,3 +503,117 @@ export function ParticleField({
     </>
   );
 }
+
+export function MontanePeaks({
+  className = "",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      data-nature="mountain"
+      viewBox="0 0 1440 280"
+      preserveAspectRatio="none"
+      fill="none"
+      className={`pointer-events-none ${className}`}
+    >
+      {/* Punggung gunung berkabut berlapis */}
+      <path
+        d="M0 198L170 96L310 162L500 54L710 156L920 68L1135 148L1305 88L1440 154V280H0V198Z"
+        className="fill-[#7c9fb9]/28"
+      />
+      <path
+        d="M0 220L210 144L390 194L620 112L850 186L1070 120L1280 184L1440 148V280H0V220Z"
+        className="fill-[#486e8a]/24"
+      />
+      {/* Puncak berembun / selimut kabut gunung */}
+      <path
+        d="M460 88C515 70 555 82 620 112C570 118 520 114 460 88Z"
+        className="fill-white/45"
+      />
+    </svg>
+  );
+}
+
+export function PineSilhouette({
+  className = "",
+  foliageClass = "fill-[#2f5370]/28",
+  highlightClass = "fill-[#4f7c9d]/25",
+}: {
+  className?: string;
+  foliageClass?: string;
+  highlightClass?: string;
+}) {
+  return (
+    <svg data-nature="pine" viewBox="0 0 140 220" fill="none" className={className}>
+      <rect x="65" y="150" width="10" height="70" rx="3" className="fill-bark-700/35" />
+      <path d="M70 18L36 86H104L70 18Z" className={highlightClass} />
+      <path d="M70 54L24 134H116L70 54Z" className={foliageClass} />
+      <path d="M70 94L14 182H126L70 94Z" className={foliageClass} />
+    </svg>
+  );
+}
+
+export function MangroveGrove({
+  className = "",
+  flip = false,
+}: {
+  className?: string;
+  flip?: boolean;
+}) {
+  return (
+    <svg
+      data-nature="mangrove-roots"
+      viewBox="0 0 260 220"
+      fill="none"
+      className={className}
+      style={flip ? { transform: "scaleX(-1)" } : undefined}
+    >
+      {/* Tajuk bakau hijau lembap */}
+      <g className="nf-frond-sway">
+        <ellipse cx="98" cy="58" rx="74" ry="34" className="fill-[#1f5d52]/28" />
+        <ellipse cx="148" cy="70" rx="56" ry="26" className="fill-[#378272]/26" />
+        <ellipse cx="56" cy="74" rx="44" ry="22" className="fill-[#297062]/24" />
+      </g>
+      {/* Batang & akar tunjang melengkung ke air payau */}
+      <path
+        d="M94 82V132M94 120C74 140 52 170 42 214M94 124C84 150 76 180 74 214M94 124C108 152 122 182 132 214M94 114C122 134 150 166 168 214M144 92C152 130 176 170 198 214"
+        className="stroke-bark-600/42"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function FreshwaterMarsh({
+  className = "",
+  flip = false,
+}: {
+  className?: string;
+  flip?: boolean;
+}) {
+  return (
+    <svg
+      data-nature="marsh-reeds"
+      viewBox="0 0 240 200"
+      fill="none"
+      className={className}
+      style={flip ? { transform: "scaleX(-1)" } : undefined}
+    >
+      {/* Rumpun gelagah & ilalang air tawar */}
+      <g className="nf-frond-sway">
+        <path d="M52 198C46 144 38 100 22 52C44 94 56 144 60 198Z" className="fill-[#215b4f]/32" />
+        <path d="M74 198C78 138 84 90 92 42C94 94 90 144 82 198Z" className="fill-[#3a8071]/32" />
+        <path d="M104 198C118 148 134 106 154 74C138 114 122 156 112 198Z" className="fill-[#215b4f]/28" />
+        <rect x="88" y="34" width="7" height="24" rx="3.5" className="fill-bark-600/45" />
+      </g>
+      {/* Daun & bunga teratai di permukaan air tenang */}
+      <ellipse cx="164" cy="182" rx="32" ry="9" className="fill-coastal-500/38" />
+      <ellipse cx="204" cy="188" rx="22" ry="6.5" className="fill-coastal-600/30" />
+      <path d="M156 177C158 164 168 162 172 177Z" className="fill-blossom-300/80" />
+      <path d="M150 178C153 168 160 168 162 178Z" className="fill-blossom-100/90" />
+    </svg>
+  );
+}
+

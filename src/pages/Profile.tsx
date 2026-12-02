@@ -52,6 +52,7 @@ export default function Profile() {
 
   const actor = { role: state.role, parentWebId: state.parentWebId };
   const canUpload = can(actor, "upload");
+  const roleText = state.role === "Admin" ? "Admin" : state.role === "Parent" ? "Orang Tua" : "Anak";
 
   return (
     <BiomeBackdrop biome="default">
@@ -62,7 +63,7 @@ export default function Profile() {
               {state.profile.name ?? state.profile.webId}
             </h1>
             <span className="nf-badge-bounce rounded-full bg-coastal-100 px-3 py-0.5 text-xs font-semibold text-coastal-800">
-              Peran: {state.role}
+              Peran: {roleText}
             </span>
           </div>
           <p className="mt-1 break-all text-xs text-ink-subtle">{state.profile.webId}</p>

@@ -77,10 +77,24 @@ describe("Family — Child", () => {
     expect(screen.getByRole("button", { name: "Kirim permintaan" })).toBeInTheDocument();
   });
 
-  it("status accepted TAPI parentWebId masih null → pesan keluar-masuk lagi", async () => {
+  it("status accepted TAPI parentWebId masih null → pesan keluar-masuk lagi + tombol keluar inline", async () => {
     getMyLinkStateMock.mockResolvedValue({ status: "accepted", link: LINK });
     render(<Family />);
     await waitFor(() => expect(screen.getByText(/keluar lalu masuk lagi/i)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Keluar & Masuk Ulang/i })).toBeInTheDocument();
+  });
+
+  it("officialRoot null → tampilkan status peringatan dan TIDAK tampilkan form submit diam-diam", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        role: "Child",
+        parentWebId: null,
+        officialRoot: null,
+      }),
+    });
+    render(<Family />);
+    await waitFor(() => expect(screen.getByText(/Official Pod/i)).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Kirim permintaan" })).not.toBeInTheDocument();
   });
 
   it("LANGKAH 6: status revoked → pesan diputus parent, catatan akses chat, DAN form tampil lagi", async () => {
@@ -155,12 +169,13 @@ describe("Family — Parent", () => {
     created: "",
   };
 
-  it("kosong → pesan tidak ada permintaan masuk dan belum ada anak", async () => {
+  it("kosong → menampilkan WebID Parent + tombol Salin, dan pesan tidak ada permintaan masuk / belum ada anak", async () => {
     listIncomingMock.mockResolvedValue([]);
     listMyChildrenMock.mockResolvedValue([]);
     render(<Family />);
     await waitFor(() => expect(screen.getByText("Tidak ada permintaan masuk.")).toBeInTheDocument());
     expect(screen.getByText("Belum ada anak terhubung.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Salin WebID/i })).toBeInTheDocument();
   });
 
   it("permintaan masuk tampil dengan WebID anak dan tombol Terima/Tolak", async () => {

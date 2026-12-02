@@ -4,7 +4,12 @@ import type { CatalogIndex } from "@/lib/vocab";
 vi.mock("@/lib/auth", () => ({ fetch: vi.fn() }));
 
 import { fetch } from "@/lib/auth";
-import { clearObservationCache, loadValidEntries } from "@/lib/catalog";
+import {
+  clearObservationCache,
+  loadValidEntries,
+  removeCatalogEntrySynced,
+  syncCatalogEntry,
+} from "@/lib/catalog";
 
 const fetchMock = fetch as unknown as Mock;
 
@@ -178,5 +183,39 @@ describe("loadValidEntries — hasil terklasifikasi (bug katalog #2/#3/#4)", () 
     clearObservationCache();
     await loadValidEntries(catalog);
     expect(fetchMock.mock.calls.length).toBe(firstCount * 2);
+  });
+});
+
+describe("syncCatalogEntry & removeCatalogEntrySynced — anti stale-catalog overwrite", () => {
+  it("syncCatalogEntry membaca index terbaru dari Official Pod sebelum menulis agar entri baru tidak tertimpa", async () => {
+    const staleCatalog = makeCatalog(1);
+    const remoteCatalog = makeCatalog(2); // ada e1 yang ditambahkan tab/admin lain
+    const newEntry = { ...makeCatalog(3).items[2]!, id: "e-new", observationUrl: "https://pod.example/obs/new.jsonld" };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonRes(remoteCatalog)) // GET fresh index
+      .mockResolvedValueOnce({ ok: true, status: 200 }); // PUT updated index
+
+    const updated = await syncCatalogEntry("https://official.example/natfun/", staleCatalog, newEntry);
+    expect(updated.items.map((i) => i.id)).toEqual(["e0", "e1", "e-new"]);
+    const putCall = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(putCall).toBeTruthy();
+    const sent = JSON.parse(String(putCall![1]?.body)) as CatalogIndex;
+    expect(sent.items.map((i) => i.id)).toEqual(["e0", "e1", "e-new"]);
+  });
+
+  it("removeCatalogEntrySynced membaca index terbaru sebelum menghapus target observationUrl", async () => {
+    const staleCatalog = makeCatalog(1);
+    const remoteCatalog = makeCatalog(2);
+    fetchMock
+      .mockResolvedValueOnce(jsonRes(remoteCatalog))
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+
+    const updated = await removeCatalogEntrySynced(
+      "https://official.example/natfun/",
+      staleCatalog,
+      "https://pod.example/obs/0.jsonld",
+    );
+    expect(updated.items.map((i) => i.id)).toEqual(["e1"]);
   });
 });

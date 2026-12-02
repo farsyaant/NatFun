@@ -7,6 +7,10 @@ import { fetchWithRetry } from "@/lib/fetchRetry";
 const blobCache = new Map<string, Blob>();
 const inflight = new Map<string, Promise<Blob>>();
 
+export function getCachedImageBlob(url: string): Blob | undefined {
+  return blobCache.get(url);
+}
+
 export async function fetchImageBlob(url: string): Promise<Blob> {
   const hit = blobCache.get(url);
   if (hit) return hit;

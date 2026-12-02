@@ -13,10 +13,13 @@ const colors: Record<string, string> = {
 };
 
 export default function StatusBadge({ code }: { code: string }) {
+  const label = statusLabels[code] ?? code;
+  const ariaLabel = label !== code ? `${code} — ${label}` : code;
   return (
     <span
-      title={statusLabels[code] ?? code}
-      className={`nf-badge-bounce inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${colors[code] ?? "bg-surface-subtle text-ink-muted"}`}
+      title={label}
+      aria-label={ariaLabel}
+      className={`nf-badge-bounce inline-block shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${colors[code] ?? "bg-surface-subtle text-ink-muted"}`}
     >
       {code}
     </span>

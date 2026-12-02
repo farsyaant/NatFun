@@ -130,6 +130,26 @@ export async function addCatalogEntry(
   await putJson(`${officialRoot}catalog/index.jsonld`, next);
 }
 
+/** Baca index terbaru dari Official Pod sebelum menulis agar tidak menimpa persetujuan/unggahan paralel. */
+async function readFreshCatalog(officialRoot: string, fallback: CatalogIndex): Promise<CatalogIndex> {
+  const fresh = await readJson<CatalogIndex>(`${officialRoot}catalog/index.jsonld`).catch(() => null);
+  return fresh && Array.isArray(fresh.items) ? fresh : fallback;
+}
+
+export async function syncCatalogEntry(
+  officialRoot: string,
+  fallbackCatalog: CatalogIndex,
+  entry: CatalogEntry,
+): Promise<CatalogIndex> {
+  const base = await readFreshCatalog(officialRoot, fallbackCatalog);
+  const next: CatalogIndex = {
+    ...base,
+    items: [...base.items.filter((e) => e.observationUrl !== entry.observationUrl), entry],
+  };
+  await putJson(`${officialRoot}catalog/index.jsonld`, next);
+  return next;
+}
+
 /** FR-MOD-05: unlist entri dari index. */
 export async function removeCatalogEntry(
   officialRoot: string,
@@ -141,6 +161,25 @@ export async function removeCatalogEntry(
     items: catalog.items.filter((e) => e.observationUrl !== observationUrl),
   };
   await putJson(`${officialRoot}catalog/index.jsonld`, next);
+}
+
+export async function removeCatalogEntrySynced(
+  officialRoot: string,
+  fallbackCatalog: CatalogIndex,
+  observationUrl: string,
+): Promise<CatalogIndex> {
+  const base = await readFreshCatalog(officialRoot, fallbackCatalog);
+  const next: CatalogIndex = {
+    ...base,
+    items: base.items.filter((e) => e.observationUrl !== observationUrl),
+  };
+  await putJson(`${officialRoot}catalog/index.jsonld`, next);
+  return next;
+}
+
+/** FR-REP (Admin): hapus laporan yang sudah ditinjau dari container reports/. */
+export async function deleteReport(reportUrl: string): Promise<void> {
+  await deleteResource(reportUrl);
 }
 
 /** FR-MOD-02/03/05: tulis decision record. */

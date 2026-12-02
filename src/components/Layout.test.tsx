@@ -58,4 +58,32 @@ describe("Layout — navigasi terkelompok & responsif", () => {
     expect(screen.getByRole("navigation", { name: "Menu seluler" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tutup menu navigasi" })).toBeInTheDocument();
   });
+
+  it("Child belum tertaut & Admin TIDAK mendapat link mati ke /profile; label peran berbahasa Indonesia", () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({ role: "Child", parentWebId: null }),
+      session: { info: { isLoggedIn: true } },
+      logout: vi.fn(),
+    });
+    const { rerender } = renderLayout();
+    expect(screen.queryByRole("link", { name: /Alice/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Mode Baca/i)).toBeInTheDocument();
+    expect(screen.queryByText(/tidak terenkripsi end-to-end/i)).not.toBeInTheDocument();
+
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({ role: "Parent" }),
+      session: { info: { isLoggedIn: true } },
+      logout: vi.fn(),
+    });
+    rerender(
+      <MemoryRouter initialEntries={["/browse"]}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/browse" element={<p>BROWSE_OK</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /Alice.*Orang Tua/i })).toHaveAttribute("href", "/profile");
+  });
 });

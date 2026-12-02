@@ -18,6 +18,7 @@ import { fetch } from "@/lib/auth";
 import {
   parentDocId,
   getApplicationStatus,
+  getApplicationDetail,
   submitApplication,
   cleanupOwnApplication,
   decideRequest,
@@ -298,6 +299,22 @@ describe("decideRequest", () => {
     await expect(decideRequest(OFFICIAL_ROOT, REQUEST, "approved")).rejects.toThrow();
     const calls = fetchMock.mock.calls;
     expect(calls.map(([, init]) => init?.method ?? "GET")).toEqual(["PUT"]);
+  });
+
+  it("rejected dengan alasan → menyimpan natfun:reason dan terbaca lewat getApplicationDetail", async () => {
+    fetchMock.mockResolvedValueOnce(res(201)).mockResolvedValueOnce(res(204));
+    await decideRequest(OFFICIAL_ROOT, REQUEST, "rejected", "Foto KTP buram");
+    const putBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(putBody["natfun:status"]).toBe("rejected");
+    expect(putBody["natfun:reason"]).toBe("Foto KTP buram");
+
+    fetchMock
+      .mockResolvedValueOnce(jsonRes({ "natfun:requestId": "r1", "natfun:ktpUrl": `${P.ktp}x.jpg` }))
+      .mockResolvedValueOnce(
+        jsonRes({ "natfun:requestId": "r1", "natfun:status": "rejected", "natfun:reason": "Foto KTP buram" }),
+      );
+    const detail = await getApplicationDetail(WEBID, OFFICIAL_ROOT, P);
+    expect(detail).toEqual({ status: "rejected", reason: "Foto KTP buram" });
   });
 });
 

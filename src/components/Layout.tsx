@@ -66,11 +66,23 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
+  const actor = state ? { role: state.role, parentWebId: state.parentWebId } : null;
+  const canProfile = !!actor && can(actor, "profile");
+  const roleLabel = !state
+    ? ""
+    : state.role === "Admin"
+      ? "Admin"
+      : state.role === "Parent"
+        ? "Orang Tua"
+        : state.parentWebId
+          ? "Anak"
+          : "Anak · Mode Baca";
+
   const groups = useMemo(() => {
-    const actor = state ? { role: state.role, parentWebId: state.parentWebId } : null;
+    const a = state ? { role: state.role, parentWebId: state.parentWebId } : null;
     return RAW_GROUPS.map((g) => ({
       ...g,
-      items: g.items.filter((i) => !actor || can(actor, i.action)),
+      items: g.items.filter((i) => !a || can(a, i.action)),
     })).filter((g) => g.items.length > 0);
   }, [state]);
 
@@ -138,24 +150,36 @@ export default function Layout() {
                 const isGroupActive = group.items.some((i) => location.pathname === i.to);
                 const isOpen = openMenu === group.id;
                 return (
-                  <div key={group.id} className="relative">
+                  <div
+                    key={group.id}
+                    className="relative"
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setOpenMenu((cur) => (cur === group.id ? null : cur));
+                      }
+                    }}
+                  >
                     <button
                       type="button"
                       aria-expanded={isOpen}
+                      aria-controls={`nav-menu-${group.id}`}
                       onClick={() => setOpenMenu(isOpen ? null : group.id)}
-                      className={`inline-flex items-center gap-1 ${linkCls(isGroupActive)}`}
+                      className={`inline-flex min-h-[44px] items-center gap-1 ${linkCls(isGroupActive)}`}
                     >
                       <span>{group.label}</span>
                       <ChevronDownIcon className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                     </button>
                     {isOpen && (
-                      <div className="nf-dropdown-enter absolute left-0 mt-1.5 min-w-48 rounded-xl border border-border bg-surface p-1.5 shadow-md">
+                      <div
+                        id={`nav-menu-${group.id}`}
+                        className="nf-dropdown-enter absolute left-0 mt-1.5 min-w-48 rounded-xl border border-border bg-surface p-1.5 shadow-md"
+                      >
                         {group.items.map((item) => (
                           <NavLink
                             key={item.to}
                             to={item.to}
                             className={({ isActive }) =>
-                              `block rounded-lg px-3 py-2 text-sm transition-colors ${
+                              `block rounded-lg px-3 py-2.5 text-sm transition-colors ${
                                 isActive
                                   ? "bg-coastal-100 font-semibold text-coastal-800"
                                   : "text-ink hover:bg-surface-subtle"
@@ -176,28 +200,37 @@ export default function Layout() {
           <div className="flex items-center gap-2">
             {session.info.isLoggedIn && state && (
               <>
-                <NavLink
-                  to="/profile"
-                  className={({ isActive }) =>
-                    `hidden items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors sm:inline-flex ${
-                      isActive
-                        ? "border-coastal-500 bg-coastal-100 font-semibold text-coastal-800"
-                        : "border-border bg-canvas text-ink hover:bg-surface-subtle"
-                    }`
-                  }
-                >
-                  <span className="max-w-36 truncate font-medium">{displayName(state.profile)}</span>
-                  <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-ink-muted">
-                    {state.role}
-                  </span>
-                </NavLink>
+                {canProfile ? (
+                  <NavLink
+                    to="/profile"
+                    className={({ isActive }) =>
+                      `hidden min-h-[44px] items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors sm:inline-flex ${
+                        isActive
+                          ? "border-coastal-500 bg-coastal-100 font-semibold text-coastal-800"
+                          : "border-border bg-canvas text-ink hover:bg-surface-subtle"
+                      }`
+                    }
+                  >
+                    <span className="max-w-36 truncate font-medium">{displayName(state.profile)}</span>
+                    <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-ink-muted">
+                      {roleLabel}
+                    </span>
+                  </NavLink>
+                ) : (
+                  <div className="hidden min-h-[44px] items-center gap-2 rounded-full border border-border bg-canvas px-3 py-1.5 text-sm sm:inline-flex">
+                    <span className="max-w-36 truncate font-medium text-ink">{displayName(state.profile)}</span>
+                    <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs text-ink-muted">
+                      {roleLabel}
+                    </span>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
                     await logout();
                     navigate("/");
                   }}
-                  className="hidden min-h-[38px] rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-surface-subtle md:inline-flex md:items-center"
+                  className="hidden min-h-[44px] rounded-md border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-surface-subtle md:inline-flex md:items-center"
                 >
                   Keluar
                 </button>
@@ -231,7 +264,7 @@ export default function Layout() {
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        className={({ isActive }) => linkCls(isActive)}
+                        className={({ isActive }) => `flex min-h-[44px] items-center ${linkCls(isActive)}`}
                       >
                         {item.label}
                       </NavLink>
@@ -242,16 +275,25 @@ export default function Layout() {
 
               {session.info.isLoggedIn && state && (
                 <div className="space-y-2 border-t border-border pt-3">
-                  <NavLink to="/profile" className={({ isActive }) => `block ${linkCls(isActive)}`}>
-                    Profil ({displayName(state.profile)} · {state.role})
-                  </NavLink>
+                  {canProfile ? (
+                    <NavLink
+                      to="/profile"
+                      className={({ isActive }) => `flex min-h-[44px] items-center ${linkCls(isActive)}`}
+                    >
+                      Profil ({displayName(state.profile)} · {roleLabel})
+                    </NavLink>
+                  ) : (
+                    <p className="px-3 py-2 text-sm text-ink-muted">
+                      Akun: <strong className="text-ink">{displayName(state.profile)}</strong> · {roleLabel}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {
                       await logout();
                       navigate("/");
                     }}
-                    className="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-left text-sm font-medium text-ink hover:bg-surface-subtle"
+                    className="min-h-[44px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-left text-sm font-medium text-ink hover:bg-surface-subtle"
                   >
                     Keluar
                   </button>
@@ -264,7 +306,10 @@ export default function Layout() {
 
       <main className="flex-1">
         {state && !state.officialRoot && (
-          <div className="border-b border-warn-300 bg-warn-100 px-4 py-2.5 text-center text-sm text-bark-700">
+          <div
+            role="status"
+            className="border-b border-warn-300 bg-warn-100 px-4 py-2.5 text-center text-sm text-bark-700"
+          >
             Katalog resmi sementara tidak dapat diakses. Fitur katalog dan moderasi dinonaktifkan hingga koneksi pulih.
             {import.meta.env.DEV && (
               <span className="ml-1 text-xs">
@@ -279,7 +324,7 @@ export default function Layout() {
       </main>
 
       <footer className="border-t border-border bg-surface px-4 py-3 text-center text-xs text-ink-subtle">
-        NatFun — data pribadi Anda tersimpan di ruang Solid pribadi Anda. Pesan langsung tidak terenkripsi end-to-end.
+        NatFun — data pribadi Anda tersimpan di ruang Solid pribadi Anda.
       </footer>
     </div>
   );

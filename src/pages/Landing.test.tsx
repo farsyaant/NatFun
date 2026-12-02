@@ -66,6 +66,9 @@ describe("Landing", () => {
     renderLanding();
     expect(screen.getByRole("button", { name: /Masuk dengan WebID/ })).toBeInTheDocument();
     expect(screen.queryByText("BROWSE_PAGE")).not.toBeInTheDocument();
+    expect(screen.getByText("Hutan Hujan Tropis")).toBeInTheDocument();
+    expect(screen.getByText("Sabana")).toBeInTheDocument();
+    expect(screen.getByText("Terumbu Karang dan Laut")).toBeInTheDocument();
   });
 
   it("saat login berhasil dan state dimuat, redirect ke /browse (TC-01.3)", () => {

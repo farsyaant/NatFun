@@ -22,7 +22,7 @@ import KingdomBadge from "@/components/KingdomBadge";
 import BiomeBackdrop from "@/components/BiomeBackdrop";
 import PetalBurst from "@/components/PetalBurst";
 import { ChatIcon, HeartIcon, UserIcon } from "@/components/Icons";
-import { resolveBiome } from "@/lib/biomeTheme";
+import { BIOME_META, getHabitatProfile, resolveBiome, resolveEntryHabitat } from "@/lib/biomeTheme";
 import type { UserPodPaths } from "@/lib/podInit";
 import { can, assertCan } from "@/lib/permissions";
 
@@ -74,7 +74,7 @@ export default function EntryDetail() {
       const op = await fetchProfile(entry.ownerWebId);
       const ownerStorage = storageRootOf(entry.ownerWebId, op.storage);
       const paths: UserPodPaths =
-        entry.ownerWebId === state.profile.webId && state.podPaths
+        entry.ownerWebId.split("#")[0] === state.profile.webId.split("#")[0] && state.podPaths
           ? state.podPaths
           : ({
               ...(state.podPaths as UserPodPaths),
@@ -135,7 +135,9 @@ export default function EntryDetail() {
     if (!myLikeUrl || !obsUrl || !owner || !state?.podPaths) return;
     setBusy(true);
     try {
-      await removeLike(myLikeUrl, "", false);
+      const myRef = likes.find((l) => l.resourceUrl === myLikeUrl);
+      const isOwner = owner.profile.webId.split("#")[0] === state.profile.webId.split("#")[0];
+      await removeLike(myLikeUrl, myRef?.refUrl ?? "", isOwner);
       setMyLikeUrl(null);
       setError(null);
       await load();
@@ -247,8 +249,19 @@ export default function EntryDetail() {
   };
 
   const kingdomVal = val("dwc:kingdom");
-  const habitatVal = val("natfun:habitat");
+  const habitatInfo = resolveEntryHabitat({
+    habitat: val("natfun:habitat"),
+    localName: val("dwc:vernacularName"),
+    scientificName: val("dwc:scientificName"),
+    kingdom: kingdomVal,
+    taxonClass: val("dwc:class"),
+    family: val("dwc:family"),
+    province: val("natfun:province"),
+  });
+  const habitatVal = habitatInfo.habitat;
   const entryBiome = resolveBiome(kingdomVal, habitatVal);
+  const biomeMeta = BIOME_META[entryBiome];
+  const habitatProfile = getHabitatProfile(habitatVal);
   const entryAnimCls = kingdomVal === "Plantae" ? "nf-flora-enter" : "nf-fauna-enter";
   const statusCode = val("natfun:conservationStatus");
   const licenseId = licenses.find((l) => l.url === val("dcterms:license"))?.id ?? val("dcterms:license");
@@ -266,11 +279,14 @@ export default function EntryDetail() {
   return (
     <BiomeBackdrop biome={entryBiome}>
       <div className="mx-auto max-w-4xl p-4 pb-10">
-        <Link to="/browse" className="inline-flex min-h-[36px] items-center text-sm font-medium text-coastal-700 hover:underline">
+        <Link
+          to="/browse"
+          className={`inline-flex min-h-[36px] items-center text-sm font-medium hover:underline ${biomeMeta.accentTextClass}`}
+        >
           ← Kembali ke katalog
         </Link>
 
-        <article className={`${entryAnimCls} mt-2 overflow-hidden rounded-2xl border border-border bg-surface`}>
+        <article className={`${entryAnimCls} mt-2 overflow-hidden rounded-2xl border ${biomeMeta.panelClass}`}>
           {img && (
             <AuthImage
               src={img}
@@ -288,6 +304,11 @@ export default function EntryDetail() {
                 <p className="mt-0.5 italic text-ink-muted">{val("dwc:scientificName")}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                >
+                  {biomeMeta.label}
+                </span>
                 <KingdomBadge kingdom={kingdomVal} />
                 <div className="inline-flex items-center gap-1.5">
                   <StatusBadge code={statusCode} />
@@ -303,7 +324,21 @@ export default function EntryDetail() {
               <Row k="Kelas" v={val("dwc:class")} />
               <Row k="Famili" v={val("dwc:family")} />
               <Row k="Provinsi" v={val("natfun:province")} />
-              <Row k="Habitat" v={habitatVal} />
+              <Row
+                k="Habitat"
+                v={
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                    >
+                      {habitatVal}
+                    </span>
+                    {habitatInfo.inferred && (
+                      <span className="text-xs text-ink-subtle">(diperkirakan)</span>
+                    )}
+                  </span>
+                }
+              />
               <Row k="Lisensi" v={licenseId} />
               <Row
                 k="Kontributor"
@@ -406,6 +441,66 @@ export default function EntryDetail() {
           </div>
         </article>
 
+        {habitatProfile && (
+          <section
+            aria-labelledby="habitat-section-heading"
+            data-testid="habitat-section"
+            className={`mt-4 rounded-2xl border p-5 sm:p-6 ${biomeMeta.panelClass}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="habitat-section-heading" className="text-lg font-bold tracking-tight text-ink">
+                  Bagian Habitat: {habitatVal}
+                </h2>
+                <p className="mt-1 max-w-[65ch] text-sm text-ink-muted">{habitatProfile.summary}</p>
+              </div>
+              <Link
+                to={`/browse?habitat=${encodeURIComponent(habitatVal)}`}
+                className={`inline-flex min-h-[44px] items-center rounded-lg px-4 py-2 text-sm font-semibold transition-transform active:scale-95 ${biomeMeta.buttonClass}`}
+              >
+                Jelajahi habitat ini →
+              </Link>
+            </div>
+
+            {habitatInfo.inferred && habitatInfo.reason && (
+              <p className="mt-3 rounded-lg border border-border bg-surface/85 px-3 py-2 text-xs text-ink-muted">
+                <strong>Catatan data:</strong> Habitat tidak tercatat di dokumen observasi asli, sehingga ditetapkan
+                otomatis: {habitatInfo.reason}
+              </p>
+            )}
+
+            <dl className="mt-4 grid gap-4 border-t border-border/80 pt-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Zona Hidup</dt>
+                <dd className="mt-1 text-ink">{habitatProfile.zone}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Iklim &amp; Kondisi</dt>
+                <dd className="mt-1 text-ink">{habitatProfile.climate}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
+                  Peran {kingdomVal === "Plantae" ? "Flora" : "Fauna"} di Ekosistem
+                </dt>
+                <dd className="mt-1 text-ink">
+                  {kingdomVal === "Plantae" ? habitatProfile.floraRole : habitatProfile.faunaRole}
+                </dd>
+              </div>
+            </dl>
+
+            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Ciri ekosistem habitat">
+              {habitatProfile.features.map((feat) => (
+                <li
+                  key={feat}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${biomeMeta.badgeClass}`}
+                >
+                  {feat}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6">
           <h2 className="font-semibold text-ink tabular-nums">Komentar ({comments.length})</h2>
           {error && obs && (
@@ -432,7 +527,7 @@ export default function EntryDetail() {
                 <button
                   disabled={busy || !commentText.trim()}
                   onClick={doComment}
-                  className="relative min-h-[40px] rounded-md bg-coastal-600 px-4 text-sm font-semibold text-white transition-all hover:bg-coastal-700 active:scale-95 disabled:opacity-50"
+                  className={`relative min-h-[40px] rounded-md px-4 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 ${biomeMeta.buttonClass}`}
                 >
                   <PetalBurst burstKey={commentBurst} />
                   Kirim

@@ -1,5 +1,6 @@
 import type { CatalogEntry } from "@/lib/vocab";
 import type { ProvinceDetail, ThreatStatus } from "@/config/provinceSeed";
+import { resolveEntryHabitat } from "@/lib/biomeTheme";
 
 const RANK: Record<ThreatStatus, number> = { CR: 3, EN: 2, VU: 1 };
 const isThreat = (s: string): s is ThreatStatus => s === "CR" || s === "EN" || s === "VU";
@@ -12,7 +13,7 @@ export function buildProvinceDetails(entries: CatalogEntry[]): Record<string, Pr
   for (const e of entries) {
     const p = e.province;
     if (!p) continue;
-    const d = (out[p] ??= { a: 0, u: 0, f: 0, l: 0, s: null, lt: null, st: null });
+    const d = (out[p] ??= { a: 0, u: 0, f: 0, l: 0, s: null, lt: null, st: null, hb: null });
     fauna[p] ??= new Set();
     flora[p] ??= new Set();
 
@@ -28,6 +29,7 @@ export function buildProvinceDetails(entries: CatalogEntry[]): Record<string, Pr
         d.s = e.localName;
         d.lt = e.scientificName;
         d.st = st;
+        d.hb = resolveEntryHabitat(e).habitat;
       }
     }
   }

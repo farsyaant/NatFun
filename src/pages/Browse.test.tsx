@@ -16,6 +16,8 @@ vi.mock("@/lib/catalog", () => ({
 import { useAuth } from "@/context/AuthContext";
 import { loadValidEntries, clearObservationCache } from "@/lib/catalog";
 import Browse from "@/pages/Browse";
+import { provinces } from "@/config/appConfig";
+import { provinceShapes } from "@/config/provinceMapShapes";
 import type { CatalogEntry } from "@/lib/vocab";
 
 const useAuthMock = useAuth as unknown as ReturnType<typeof vi.fn>;
@@ -132,7 +134,7 @@ describe("Browse — katalog instan + verifikasi latar belakang (poin 5)", () =>
     expect(loadValidEntriesMock).toHaveBeenCalledTimes(2);
   });
 
-  it("officialRoot null → pesan konfigurasi jelas, bukan macet di 'Memuat katalog…'", async () => {
+  it("officialRoot null → pesan konfigurasi jelas, bukan macet di 'Memuat katalog…', dan tidak menyarankan unggah", async () => {
     useAuthMock.mockReturnValue({
       state: fakeAppState({ officialRoot: null }),
       reloadCatalog: vi.fn(),
@@ -142,6 +144,8 @@ describe("Browse — katalog instan + verifikasi latar belakang (poin 5)", () =>
       expect(screen.queryByText("Memuat katalog…")).not.toBeInTheDocument();
     });
     expect(screen.getByText(/Official Pod tidak dapat diakses/)).toBeInTheDocument();
+    expect(screen.queryByText("Katalog masih kosong.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Unggah observasi pertama/i })).not.toBeInTheDocument();
   });
 
   it("loadValidEntries melempar error → tampilkan pesan error merah, tidak crash", async () => {
@@ -149,5 +153,88 @@ describe("Browse — katalog instan + verifikasi latar belakang (poin 5)", () =>
     useAuthMock.mockReturnValue({ state: fakeAppState(), reloadCatalog: vi.fn() });
     renderBrowse();
     await waitFor(() => expect(screen.getByText(/Gagal memuat katalog/)).toBeInTheDocument());
+  });
+});
+
+describe("Browse & ProvinceMap — perbaikan UX, filter, dan aksesibilitas", () => {
+  it("semua 34 provinsi di appConfig sinkron 1:1 dengan provinceShapes (termasuk Kalimantan Utara)", () => {
+    const shapeNames = new Set(provinceShapes.map((p) => p.name));
+    for (const p of provinces) {
+      expect(shapeNames.has(p)).toBe(true);
+    }
+    expect(provinceShapes).toHaveLength(34);
+  });
+
+  it("filter Habitat ada di Filter Utama, Status konservasi berlabel bahasa Indonesia, dan tidak ada duplikat select kingdom", () => {
+    renderBrowse();
+    expect(screen.getByLabelText("habitat")).toBeInTheDocument();
+    expect(screen.queryByLabelText("kingdom")).not.toBeInTheDocument();
+    const statusSelect = screen.getByLabelText("status konservasi");
+    expect(statusSelect.textContent).toContain("EN — Terancam");
+    expect(statusSelect.textContent).toContain("CR — Kritis");
+  });
+
+  it("mengganti filter kelompok TIDAK membongkar ulang node <ul> daftar spesies (anti image flicker)", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        catalog: { "@context": {}, "@type": "Collection", items: [entry()] },
+      }),
+      reloadCatalog: vi.fn(),
+    });
+    renderBrowse();
+    const heading = await screen.findByRole("heading", { level: 2, name: "Komodo" });
+    const listBefore = heading.closest("ul");
+    expect(listBefore).not.toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Fauna" }));
+    const listAfter = screen.getByRole("heading", { level: 2, name: "Komodo" }).closest("ul");
+    expect(listAfter).toBe(listBefore);
+  });
+
+  it("ProvinceMap modal dapat dibuka dari preview dan provinsi bisa dipilih lewat keyboard (Enter)", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        catalog: { "@context": {}, "@type": "Collection", items: [entry()] },
+      }),
+      reloadCatalog: vi.fn(),
+    });
+    renderBrowse();
+    await userEvent.click(screen.getByRole("button", { name: "Perbesar peta" }));
+    const dialog = screen.getByRole("dialog", { name: /Peta provinsi/i });
+    expect(dialog).toBeInTheDocument();
+
+    const kaltaraBtn = screen.getByRole("button", { name: /Kalimantan Utara/i });
+    kaltaraBtn.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: /Provinsi: Kalimantan Utara/i })).toBeInTheDocument();
+  });
+
+  it("kartu spesies memakai tema habitat masing-masing dan mengisi habitat perkiraan jika kosong", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        catalog: {
+          "@context": {},
+          "@type": "Collection",
+          items: [
+            entry({ id: "e1", localName: "Elang Jawa", habitat: "Hutan Montane", observationUrl: "https://ex/1.jsonld" }),
+            entry({
+              id: "e2",
+              localName: "Penyu Sisik",
+              scientificName: "Eretmochelys imbricata",
+              family: "Cheloniidae",
+              habitat: "",
+              observationUrl: "https://ex/2.jsonld",
+            }),
+          ],
+        },
+      }),
+      reloadCatalog: vi.fn(),
+    });
+    renderBrowse();
+    const elangLink = (await screen.findByText("Elang Jawa")).closest("a")!;
+    const penyuLink = screen.getByText("Penyu Sisik").closest("a")!;
+    expect(elangLink).toHaveAttribute("data-entry-biome", "montane");
+    expect(penyuLink).toHaveAttribute("data-entry-biome", "reef");
+    expect(penyuLink.textContent).toContain("Terumbu Karang dan Laut (perkiraan)");
   });
 });

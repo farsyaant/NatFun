@@ -10,7 +10,15 @@ vi.mock("@/lib/parentApplication", () => ({
   revokeParent: vi.fn(),
 }));
 vi.mock("@/components/AuthImage", () => ({
-  default: () => <div data-testid="authimg-stub" />,
+  default: ({ onError }: { onError?: () => void }) => (
+    <span
+      data-testid="authimg-stub"
+      onClick={(e) => {
+        e.stopPropagation();
+        onError?.();
+      }}
+    />
+  ),
 }));
 
 import { useAuth } from "@/context/AuthContext";
@@ -46,10 +54,12 @@ beforeEach(() => {
 });
 
 describe("AdminParentRequests", () => {
-  it("kosong → pesan 'Kosong.'", async () => {
+  it("kosong → pesan deskriptif 'Tidak ada pengajuan Parent yang menunggu.'", async () => {
     listMock.mockResolvedValue([]);
     render(<AdminParentRequests />);
-    await waitFor(() => expect(screen.getByText("Kosong.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Tidak ada pengajuan Parent yang menunggu.")).toBeInTheDocument(),
+    );
   });
 
   it("menampilkan WebID pelamar, TIDAK pernah NIK/isi KTP (hanya pointer via AuthImage)", async () => {
@@ -59,25 +69,45 @@ describe("AdminParentRequests", () => {
     expect(screen.getByTestId("authimg-stub")).toBeInTheDocument();
   });
 
-  it("Setujui → decideRequest dipanggil dengan 'approved', daftar dimuat ulang", async () => {
+  it("Setujui memerlukan konfirmasi dan memanggil decideRequest dengan 'approved'", async () => {
     listMock.mockResolvedValueOnce([REQUEST]).mockResolvedValueOnce([]);
     decideMock.mockResolvedValue(undefined);
     render(<AdminParentRequests />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" })).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Setujui" }));
+    expect(decideMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Yakin setujui?" }));
     await waitFor(() =>
       expect(decideMock).toHaveBeenCalledWith("https://official.example/natfun/", REQUEST, "approved"),
     );
-    await waitFor(() => expect(screen.getByText("Kosong.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Tidak ada pengajuan Parent yang menunggu.")).toBeInTheDocument(),
+    );
   });
 
-  it("Tolak gagal → error tampil (role=alert)", async () => {
+  it("bila foto KTP gagal dimuat → tombol Setujui dinonaktifkan", async () => {
+    listMock.mockResolvedValue([REQUEST]);
+    render(<AdminParentRequests />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" })).toBeInTheDocument());
+    await userEvent.click(screen.getByTestId("authimg-stub"));
+    expect(screen.getByRole("button", { name: "Setujui" })).toBeDisabled();
+  });
+
+  it("Tolak membuka input alasan dan meneruskan alasan penolakan; bila gagal → error tampil (role=alert)", async () => {
     listMock.mockResolvedValue([REQUEST]);
     decideMock.mockRejectedValue(new Error("Gagal memutuskan: 403"));
     render(<AdminParentRequests />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Tolak" })).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Tolak" }));
+    await userEvent.type(screen.getByLabelText(/Alasan penolakan/i), "Foto KTP tidak terbaca");
+    await userEvent.click(screen.getByRole("button", { name: "Kirim penolakan" }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(decideMock).toHaveBeenCalledWith(
+      "https://official.example/natfun/",
+      REQUEST,
+      "rejected",
+      "Foto KTP tidak terbaca",
+    );
     expect(screen.getByRole("alert").textContent).toMatch(/403/);
   });
 });

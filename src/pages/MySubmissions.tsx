@@ -10,16 +10,33 @@ import {
   thumbnailUrlOf,
   type SubmissionRecord,
 } from "@/lib/catalog";
+import { BIOME_META, resolveBiome, resolveEntryHabitat } from "@/lib/biomeTheme";
 import { deleteOwnObservation } from "@/lib/observations";
 import { appConfig } from "@/config/appConfig";
+
+interface SubmissionRow {
+  sub: SubmissionRecord;
+  entryId: string;
+  status: string;
+  reason: string | null;
+  thumb: string;
+  localName: string;
+  scientificName: string;
+  province: string;
+  habitat: string;
+  habitatInferred: boolean;
+  kingdom: string;
+}
+
+function entryIdOf(obsUrl: string): string {
+  return obsUrl.split("/").pop()?.replace(".jsonld", "") ?? "";
+}
 
 export default function MySubmissions() {
   const { state } = useAuth();
   const officialRoot = state?.officialRoot ?? null;
   const myWebId = state?.profile.webId ?? "";
-  const [rows, setRows] = useState<
-    Array<{ sub: SubmissionRecord; status: string; reason: string | null; thumb: string; localName: string }>
-  >([]);
+  const [rows, setRows] = useState<SubmissionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmObsUrl, setConfirmObsUrl] = useState<string | null>(null);
@@ -37,19 +54,40 @@ export default function MySubmissions() {
       ]);
       const mine = subs.filter((s) => s.ownerWebId.split("#")[0] === myWebId.split("#")[0]);
       const loaded = await Promise.all(
-        mine.map(async (sub) => {
+        mine.map(async (sub): Promise<SubmissionRow | null> => {
           const dec = decisions.find((d) => d.submissionId === sub.id);
           const obs = await fetchObservationDocument(sub.observationUrl);
+          // Sembunyikan baris yang dokumen observasinya sudah dihapus dari Pod pribadi
+          if (!obs) return null;
+          const localName = String(obs["dwc:vernacularName"] ?? sub.observationUrl.split("/").pop() ?? "");
+          const scientificName = String(obs["dwc:scientificName"] ?? "");
+          const province = String(obs["natfun:province"] ?? "");
+          const kingdom = String(obs["dwc:kingdom"] ?? "");
+          const hab = resolveEntryHabitat({
+            habitat: String(obs["natfun:habitat"] ?? ""),
+            localName,
+            scientificName,
+            kingdom,
+            taxonClass: String(obs["dwc:class"] ?? ""),
+            family: String(obs["dwc:family"] ?? ""),
+            province,
+          });
           return {
             sub,
+            entryId: entryIdOf(sub.observationUrl),
             status: dec?.status ?? "Pending",
             reason: dec?.reason ?? null,
-            thumb: obs ? thumbnailUrlOf(sub.observationUrl, obs) : "",
-            localName: String(obs?.["dwc:vernacularName"] ?? sub.observationUrl.split("/").pop() ?? ""),
+            thumb: thumbnailUrlOf(sub.observationUrl, obs),
+            localName,
+            scientificName,
+            province,
+            habitat: hab.habitat,
+            habitatInferred: hab.inferred,
+            kingdom,
           };
         }),
       );
-      setRows(loaded);
+      setRows(loaded.filter((r): r is SubmissionRow => r !== null));
       setError(null);
     } catch {
       setError("Gagal memuat status kiriman.");
@@ -61,9 +99,13 @@ export default function MySubmissions() {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- fetch data eksternal di mount
     load();
-    const t = setInterval(load, appConfig.messagePollMs);
+    const t = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (confirmObsUrl !== null) return;
+      void load();
+    }, appConfig.messagePollMs);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, confirmObsUrl]);
 
   const remove = async (obsUrl: string) => {
     if (!state?.podPaths || busy) return;
@@ -81,7 +123,7 @@ export default function MySubmissions() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4">
+    <div className="mx-auto max-w-3xl space-y-4 p-4 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Kirimanku</h1>
@@ -91,7 +133,7 @@ export default function MySubmissions() {
         </div>
         <Link
           to="/upload"
-          className="rounded-lg bg-coastal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-coastal-700"
+          className="inline-flex min-h-[44px] items-center rounded-lg bg-coastal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-coastal-700"
         >
           + Unggah baru
         </Link>
@@ -105,6 +147,7 @@ export default function MySubmissions() {
 
       {loading ? (
         <ul className="space-y-3" aria-busy="true">
+          <li className="sr-only">Memuat kiriman Anda…</li>
           {Array.from({ length: 3 }).map((_, i) => (
             <li key={i} className="flex items-center gap-4 rounded-xl border border-border bg-surface p-3">
               <div className="h-16 w-16 animate-pulse rounded-lg bg-surface-subtle" />
@@ -117,48 +160,89 @@ export default function MySubmissions() {
         </ul>
       ) : (
         <ul className="space-y-3">
-          {rows.map(({ sub, status, reason, thumb, localName }) => (
+          {rows.map(({ sub, entryId, status, reason, thumb, localName, scientificName, province, habitat, habitatInferred, kingdom }) => {
+            const habMeta = BIOME_META[resolveBiome(kingdom, habitat)];
+            return (
             <li
               key={sub.id}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 sm:flex-nowrap sm:gap-4"
+              className={`space-y-2 rounded-xl border p-3.5 ${habMeta.panelClass}`}
             >
-              {thumb && <AuthImage src={thumb} alt={localName} className="h-16 w-16 rounded-lg object-cover" />}
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink">{localName}</p>
-                {reason && <p className="mt-1 text-xs text-danger-600">Alasan: {reason}</p>}
-              </div>
-              <ModerationBadge status={status} />
-              {confirmObsUrl === sub.observationUrl ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void remove(sub.observationUrl)}
-                    className="min-h-[36px] rounded-md bg-danger-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
-                  >
-                    Yakin hapus?
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmObsUrl(null)}
-                    className="min-h-[36px] rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle disabled:opacity-50"
-                  >
-                    Batal
-                  </button>
+              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+                {thumb && <AuthImage src={thumb} alt={localName} className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+                <div className="min-w-0 flex-1">
+                  {status === "Approved" && entryId ? (
+                    <Link
+                      to={`/entry/${encodeURIComponent(entryId)}`}
+                      className="font-semibold text-coastal-700 hover:underline"
+                    >
+                      {localName}
+                    </Link>
+                  ) : (
+                    <p className="font-semibold text-ink">{localName}</p>
+                  )}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                    {scientificName && <span className="italic">{scientificName}</span>}
+                    {province && <span>· {province}</span>}
+                    <span
+                      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${habMeta.badgeClass}`}
+                    >
+                      {habitat}
+                      {habitatInferred ? " (perkiraan)" : ""}
+                    </span>
+                  </div>
+                  {reason && <p className="mt-1 text-xs text-danger-600">Alasan: {reason}</p>}
+                  {status === "Rejected" && (
+                    <Link
+                      to="/upload"
+                      className="mt-1 inline-block text-xs font-semibold text-coastal-700 hover:underline"
+                    >
+                      Unggah ulang perbaikan →
+                    </Link>
+                  )}
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmObsUrl(sub.observationUrl)}
-                  className="min-h-[36px] rounded-md px-2.5 py-1.5 text-sm font-medium text-danger-600 hover:bg-danger-50 disabled:opacity-50"
-                >
-                  Hapus
-                </button>
+                <ModerationBadge status={status} />
+                {confirmObsUrl !== sub.observationUrl && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmObsUrl(sub.observationUrl)}
+                    className="min-h-[44px] rounded-md px-3 py-2 text-sm font-medium text-danger-600 hover:bg-danger-50 disabled:opacity-50"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+
+              {confirmObsUrl === sub.observationUrl && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger-200 bg-danger-50/70 p-3 text-xs text-danger-700">
+                  <p className="max-w-[60ch]">
+                    {status === "Approved"
+                      ? "Entri ini sudah terpublikasi di katalog. Menghapus dari Pod pribadi akan menyembunyikannya dari katalog hingga dibersihkan Admin."
+                      : "Hapus file observasi dan foto dari Pod pribadi Anda secara permanen?"}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void remove(sub.observationUrl)}
+                      className="min-h-[44px] rounded-md bg-danger-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-danger-700 disabled:opacity-50"
+                    >
+                      Yakin hapus?
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmObsUrl(null)}
+                      className="min-h-[44px] rounded-md border border-border-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-subtle disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
               )}
             </li>
-          ))}
+            );
+          })}
           {rows.length === 0 && (
             <li className="rounded-xl border border-border bg-surface-subtle p-5 text-sm text-ink-muted">
               <p>Belum ada kiriman.</p>

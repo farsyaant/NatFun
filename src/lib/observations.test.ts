@@ -118,3 +118,26 @@ describe("D9 — deleteOwnObservation", () => {
     expect(deletes.some((u) => u.includes("/photos/p_thumb.jpg"))).toBe(true);
   });
 });
+
+describe("toCatalogEntry — inferensi habitat fallback", () => {
+  it("mengisi habitat masuk akal + menandai habitatInferred ketika natfun:habitat kosong", async () => {
+    const { toCatalogEntry } = await import("@/lib/observations");
+    const entry = toCatalogEntry(
+      {
+        "dwc:vernacularName": "Penyu Sisik",
+        "dwc:scientificName": "Eretmochelys imbricata",
+        "dwc:kingdom": "Animalia",
+        "dwc:class": "Reptilia",
+        "dwc:family": "Cheloniidae",
+        "natfun:province": "Maluku",
+        "natfun:conservationStatus": "CR",
+        "schema:thumbnailUrl": "../photos/p_thumb.jpg",
+      },
+      "https://alice.example/natfun/observations/penyu.jsonld",
+      "https://alice.example/profile/card#me",
+      "community",
+    );
+    expect(entry.habitat).toBe("Terumbu Karang dan Laut");
+    expect(entry.habitatInferred).toBe(true);
+  });
+});

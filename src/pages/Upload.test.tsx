@@ -9,7 +9,10 @@ vi.mock("@/lib/observations", () => ({
   submitForReview: vi.fn(),
 }));
 vi.mock("@/lib/catalog", () => ({
-  addCatalogEntry: vi.fn(),
+  syncCatalogEntry: vi.fn(async (_root, catalog, entry) => ({
+    ...catalog,
+    items: [...(catalog?.items ?? []), entry],
+  })),
 }));
 
 import { useAuth } from "@/context/AuthContext";
@@ -83,5 +86,26 @@ describe("Upload (D7 — guard officialRoot)", () => {
     renderUpload();
     await fillAndSubmit();
     await waitFor(() => expect(uploadMock).toHaveBeenCalled());
+  });
+
+  it("tombol 'Sarankan habitat otomatis' mengisi habitat masuk akal dan mengubah tema UI Upload", async () => {
+    useAuthMock.mockReturnValue({
+      state: fakeAppState({
+        role: "Parent",
+        officialRoot: "https://admin.example/natfun/",
+        podPaths: fakePaths("alice.example"),
+      }),
+      refreshCatalog: vi.fn(),
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <Upload />
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByLabelText(/Nama lokal/), "Penyu Sisik");
+    await userEvent.type(screen.getByPlaceholderText("Hominidae, …"), "Cheloniidae");
+    await userEvent.click(screen.getByRole("button", { name: /Sarankan habitat otomatis/i }));
+    expect(container.querySelector("[data-biome='reef']")).toBeInTheDocument();
+    expect(screen.getByRole("status").textContent).toContain("Terumbu Karang dan Laut");
   });
 });

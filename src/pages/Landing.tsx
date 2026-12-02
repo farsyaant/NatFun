@@ -6,14 +6,14 @@ import { BrandMark } from "@/components/Icons";
 import BiomeBackdrop from "@/components/BiomeBackdrop";
 import KingdomBadge from "@/components/KingdomBadge";
 import StatusBadge from "@/components/StatusBadge";
-import { BIOME_META, type BiomeKey } from "@/lib/biomeTheme";
+import { BIOME_META, resolveBiome, type BiomeKey } from "@/lib/biomeTheme";
 
 const SHOWCASE_SPECIMENS = [
   {
     name: "Anggrek Hitam Kalimantan",
     scientific: "Coelogyne pandurata",
     kingdom: "Plantae",
-    biome: "forest" as BiomeKey,
+    habitat: "Hutan Hujan Tropis",
     status: "EN",
     province: "Kalimantan Timur",
     image: "/seed/photos/27-anggrek-hitam-kalimantan-thumb.jpg",
@@ -22,7 +22,7 @@ const SHOWCASE_SPECIMENS = [
     name: "Komodo",
     scientific: "Varanus komodoensis",
     kingdom: "Animalia",
-    biome: "savanna" as BiomeKey,
+    habitat: "Sabana",
     status: "EN",
     province: "Nusa Tenggara Timur",
     image: "/seed/photos/02-komodo-thumb.jpg",
@@ -31,7 +31,7 @@ const SHOWCASE_SPECIMENS = [
     name: "Penyu Sisik",
     scientific: "Eretmochelys imbricata",
     kingdom: "Animalia",
-    biome: "coastal" as BiomeKey,
+    habitat: "Terumbu Karang dan Laut",
     status: "CR",
     province: "Maluku",
     image: "/seed/photos/18-penyu-sisik-thumb.jpg",
@@ -195,7 +195,9 @@ export default function Landing() {
         <section className="space-y-2.5 lg:col-start-1">
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {SHOWCASE_SPECIMENS.map((item, idx) => {
-              const isSelected = activeBiome === item.biome;
+              const itemBiome = resolveBiome(item.kingdom, item.habitat);
+              const itemMeta = BIOME_META[itemBiome];
+              const isSelected = activeBiome === itemBiome;
               const enterCls = item.kingdom === "Plantae" ? "nf-flora-enter" : "nf-fauna-enter";
               return (
                 <li
@@ -206,14 +208,14 @@ export default function Landing() {
                   <button
                     type="button"
                     aria-pressed={isSelected}
-                    onMouseEnter={() => setActiveBiome(item.biome)}
-                    onFocus={() => setActiveBiome(item.biome)}
-                    onClick={() => setActiveBiome(isSelected ? "default" : item.biome)}
+                    onMouseEnter={() => setActiveBiome(itemBiome)}
+                    onFocus={() => setActiveBiome(itemBiome)}
+                    onClick={() => setActiveBiome(isSelected ? "default" : itemBiome)}
                     className="nf-card block w-full text-left"
                   >
                     <div
-                      className={`nf-card-surface overflow-hidden rounded-xl border bg-surface ${
-                        isSelected ? "border-coastal-600 ring-2 ring-coastal-500/30" : "border-border"
+                      className={`nf-card-surface overflow-hidden rounded-xl border ${itemMeta.cardClass} ${
+                        isSelected ? "ring-2 ring-coastal-500/35" : ""
                       }`}
                     >
                       <div className="overflow-hidden">
@@ -231,6 +233,11 @@ export default function Landing() {
                         </div>
                         <p className="text-sm font-semibold leading-snug text-ink">{item.name}</p>
                         <p className="truncate text-xs italic text-ink-muted">{item.scientific}</p>
+                        <span
+                          className={`inline-flex max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold ${itemMeta.badgeClass}`}
+                        >
+                          {item.habitat}
+                        </span>
                         <p className="text-xs text-ink-subtle">{item.province}</p>
                       </div>
                     </div>
@@ -240,7 +247,7 @@ export default function Landing() {
             })}
           </ul>
           <p className="text-xs text-ink-subtle">
-            Sentuh atau klik kartu koleksi resmi untuk merasakan suasana bioma (EN = Terancam, CR = Kritis).
+            Sentuh atau klik kartu koleksi resmi untuk merasakan tema habitatnya (EN = Terancam, CR = Kritis).
           </p>
         </section>
       </div>

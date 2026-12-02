@@ -36,6 +36,17 @@
   transition: opacity 0.15s;
 }
 
+.pm-stage g.r {
+  cursor: pointer;
+  outline: none;
+}
+
+.pm-stage g.r:focus-visible .pm-prov {
+  stroke: #1d3d2c;
+  stroke-width: 1.8;
+  opacity: 1;
+}
+
 .pm-stage svg.on .pm-prov {
   opacity: 0.72;
 }
@@ -254,6 +265,10 @@
 }
 
 /* ===== Preview statis + tombol perbesar + modal layar penuh ===== */
+.pm-preview {
+  cursor: pointer;
+}
+
 .pm-preview svg {
   pointer-events: none;
 }
@@ -326,8 +341,8 @@
   position: absolute;
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: 12px;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
 }
 
 .pm-title {

@@ -22,6 +22,7 @@ describe("StatusBadge", () => {
       render(<StatusBadge code={code} />);
       const badge = screen.getByText(code);
       expect(badge).toHaveAttribute("title", statusLabels[code]);
+      expect(badge).toHaveAttribute("aria-label", `${code} — ${statusLabels[code]}`);
       expect(badge).toHaveClass(...expectedTokenByCode[code]);
     },
   );
